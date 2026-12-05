@@ -1,144 +1,168 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Singapore, low-poly</title>
-<style>
-:root{--bg:#e9f3f1;--ink:#12343b;--pill:rgba(255,255,255,.75);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1b22;--ink:#d8ece8;--pill:rgba(13,27,34,.7)}}
-:root[data-theme="dark"]{--bg:#0d1b22;--ink:#d8ece8;--pill:rgba(13,27,34,.7)}
-html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font-family:"Trebuchet MS",Verdana,sans-serif;overflow:hidden;touch-action:none}
-canvas{display:block;width:100%;height:100%}
-h1{position:fixed;left:18px;top:calc(14px + env(safe-area-inset-top,0px));margin:0;font-size:22px;font-weight:700}
-p{position:fixed;left:18px;bottom:calc(14px + env(safe-area-inset-bottom,0px));margin:0;font-size:13px;opacity:.75}
-button{position:fixed;right:18px;top:calc(14px + env(safe-area-inset-top,0px));font:inherit;font-size:13px;color:var(--ink);background:var(--pill);border:1px solid currentColor;border-radius:14px;padding:5px 12px;cursor:pointer}
-button:focus-visible{outline:2px solid currentColor;outline-offset:2px}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>glTF Scene Reconstruction</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      overflow: hidden;
+      background: #14181f;
+      font-family: system-ui, -apple-system, sans-serif;
+      color: #e6edf3;
+    }
+    #hud {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      background: rgba(20, 24, 31, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 12px 14px;
+      backdrop-filter: blur(8px);
+      font-size: 13px;
+      line-height: 1.5;
+      max-width: 300px;
+    }
+    #hud h1 {
+      font-size: 14px;
+      margin-bottom: 6px;
+      color: #7dd3fc;
+    }
+    #hud p {
+      color: #9fb0c3;
+      font-size: 12px;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
 <body>
-<canvas id="c"></canvas>
-<h1>Singapore</h1>
-<button id="spin" aria-pressed="true">Spin: on</button>
-<p>Drag to rotate, scroll or pinch to zoom.</p>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>
-const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-const cv = document.getElementById('c');
-const R = new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
-R.setPixelRatio(Math.min(devicePixelRatio,2));
-const S = new THREE.Scene();
-const cam = new THREE.PerspectiveCamera(40,1,.1,500);
-S.add(new THREE.HemisphereLight(0xffffff,dark?0x203840:0x8fb8b0,dark?.55:.8));
-const sun = new THREE.DirectionalLight(0xfff1d6,dark?.7:1);
-sun.position.set(-20,30,15); S.add(sun);
+  <div id="hud">
+    <h1>glTF Scene Reconstruction</h1>
+    <p>Drag to orbit · Scroll to zoom · Right-drag to pan</p>
+    <p style="margin-top:6px;">Meshes: paving, paint_cream, concrete, glass, paint_blue, paint_yellow, trunk, foliage</p>
+  </div>
 
-// 1 unit = 1 km, centred on 103.84E 1.33N
-const P=(lo,la)=>[(lo-103.84)*111.3,(la-1.33)*110.6];
-const main=[[103.607,1.318],[103.616,1.335],[103.636,1.347],[103.655,1.364],[103.672,1.386],[103.688,1.408],[103.703,1.428],[103.72,1.443],[103.74,1.452],[103.769,1.447],[103.787,1.456],[103.805,1.463],[103.828,1.466],[103.85,1.457],[103.868,1.447],[103.885,1.443],[103.9,1.432],[103.915,1.417],[103.935,1.4],[103.955,1.385],[103.972,1.38],[103.987,1.39],[104.006,1.392],[104.027,1.384],[104.041,1.368],[104.043,1.345],[104.034,1.326],[104.012,1.314],[103.99,1.312],[103.97,1.305],[103.95,1.301],[103.93,1.297],[103.91,1.294],[103.89,1.29],[103.875,1.286],[103.866,1.281],[103.862,1.273],[103.852,1.267],[103.835,1.264],[103.815,1.264],[103.795,1.266],[103.775,1.269],[103.757,1.276],[103.74,1.289],[103.72,1.298],[103.7,1.301],[103.68,1.296],[103.66,1.291],[103.645,1.283],[103.64,1.267],[103.625,1.264],[103.612,1.275],[103.605,1.295]];
-const isles=[
-[[103.808,1.248],[103.82,1.258],[103.835,1.259],[103.852,1.254],[103.855,1.246],[103.84,1.243],[103.82,1.242]],
-[[103.952,1.4],[103.972,1.414],[103.995,1.417],[104.018,1.412],[104.03,1.404],[104.012,1.397],[103.985,1.396],[103.962,1.396]],
-[[104.036,1.406],[104.046,1.425],[104.07,1.424],[104.082,1.404],[104.064,1.386],[104.043,1.39]],
-[[103.665,1.256],[103.68,1.276],[103.702,1.286],[103.722,1.278],[103.73,1.264],[103.714,1.249],[103.69,1.241],[103.671,1.245]],
-[[103.752,1.2],[103.766,1.214],[103.782,1.208],[103.77,1.194]],
-[[103.765,1.238],[103.776,1.241],[103.779,1.232],[103.768,1.229]],
-[[103.845,1.225],[103.856,1.228],[103.858,1.22],[103.848,1.218]]
-];
-const polys=[main,...isles].map(p=>p.map(([a,b])=>P(a,b)));
-function inside(x,y,pl){let c=false;for(let i=0,j=pl.length-1;i<pl.length;j=i++){const[a,b]=pl[i],[p,q]=pl[j];if((b>y)!==(q>y)&&x<(p-a)*(y-b)/(q-b)+a)c=!c}return c}
-const inLand=(x,y)=>polys.some(p=>inside(x,y,p));
-let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-// land base
-const baseCol=dark?0x8a7a5c:0xd9c79a;
-polys.forEach(pl=>{
-  const g=new THREE.ExtrudeGeometry(new THREE.Shape(pl.map(([x,y])=>new THREE.Vector2(x,y))),{depth:.5,bevelEnabled:false});
-  g.rotateX(-Math.PI/2);
-  S.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({color:baseCol,flatShading:true})));
-});
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x14181f);
 
-// faceted terrain
-const bump=(x,y,lo,la,a,s)=>{const[cx,cy]=P(lo,la);return a*Math.exp(-((x-cx)**2+(y-cy)**2)/(2*s*s))};
-const H=(x,y)=>.55+.12*(Math.sin(x*.8)*Math.cos(y*1.1)+Math.sin(x*.3+y*.5))+bump(x,y,103.776,1.354,.9,2.4)+bump(x,y,103.8,1.38,.5,3)+bump(x,y,103.73,1.38,.35,3)+bump(x,y,103.84,1.32,.3,2.5);
-const gs=.9,nx=70,nz=40,x0=-32,y0=-19,V=[];
-for(let i=0;i<=nx;i++){V[i]=[];for(let j=0;j<=nz;j++){const x=x0+i*gs+(rnd()-.5)*gs*.55,y=y0+j*gs+(rnd()-.5)*gs*.55;V[i][j]={x,y,h:H(x,y)+(rnd()-.5)*.08,in:inLand(x,y)}}}
-const pos=[],col=[];
-const lowC=new THREE.Color(dark?0x4f9a6f:0x93d49a),hiC=new THREE.Color(dark?0x2f6b52:0x4c9c6c),cc=new THREE.Color();
-function tri(a,b,c){
-  if(!(a.in&&b.in&&c.in))return;
-  const h=(a.h+b.h+c.h)/3;
-  cc.copy(lowC).lerp(hiC,Math.min(1,Math.max(0,(h-.5)/1.1))).offsetHSL((rnd()-.5)*.02,0,(rnd()-.5)*.08);
-  for(const v of[a,b,c]){pos.push(v.x,v.h,-v.y);col.push(cc.r,cc.g,cc.b)}
-}
-for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
-  const a=V[i][j],b=V[i+1][j],c=V[i+1][j+1],d=V[i][j+1];
-  if((i+j)%2){tri(a,b,c);tri(a,c,d)}else{tri(a,b,d);tri(b,c,d)}
-}
-const tg=new THREE.BufferGeometry();
-tg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-tg.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
-tg.computeVertexNormals();
-S.add(new THREE.Mesh(tg,new THREE.MeshLambertMaterial({vertexColors:true,flatShading:true,side:THREE.DoubleSide})));
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(85, 65, 95);
 
-// water
-const wg=new THREE.PlaneGeometry(240,140,48,28);wg.rotateX(-Math.PI/2);
-const wp=wg.attributes.position,base=Float32Array.from(wp.array);
-const water=new THREE.Mesh(wg,new THREE.MeshPhongMaterial({color:dark?0x1c5668:0x4fb3c7,flatShading:true,shininess:60}));
-water.position.y=-.1;S.add(water);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
 
-// bushes in random clusters
-const centres=[];while(centres.length<40){const x=(rnd()-.5)*64,y=(rnd()-.5)*38;if(inLand(x,y))centres.push([x,y])}
-function spot(){
-  for(;;){
-    let x,y;
-    if(rnd()<.2){x=(rnd()-.5)*64;y=(rnd()-.5)*38}
-    else{const c=centres[(rnd()*centres.length)|0];x=c[0]+(rnd()-.5)*5;y=c[1]+(rnd()-.5)*5}
-    if(inLand(x,y))return[x,y];
-  }
-}
-function scatter(geo,n,lift,smin,smax,colors,tall){
-  const m=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true}),n),o=new THREE.Object3D();
-  for(let i=0;i<n;i++){
-    const[x,y]=spot(),s=smin+rnd()*(smax-smin);
-    o.position.set(x,Math.max(H(x,y),.5)+lift*s,-y);o.scale.set(s,s*(tall||1),s);o.rotation.y=rnd()*6;o.updateMatrix();
-    m.setMatrixAt(i,o.matrix);m.setColorAt(i,new THREE.Color(colors[(rnd()*colors.length)|0]));
-  }
-  S.add(m);
-}
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 12, 0);
 
-// controls
-let th=.5,ph=1.0,dist=56,spin=true;const pts=new Map();let pinch=0;
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);pinch=0});
-cv.addEventListener('pointerup',e=>pts.delete(e.pointerId));
-cv.addEventListener('pointercancel',e=>pts.delete(e.pointerId));
-cv.addEventListener('pointermove',e=>{
-  if(!pts.has(e.pointerId))return;
-  const o=pts.get(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);
-  if(pts.size===2){const[a,b]=[...pts.values()];const dd=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pinch)dist=Math.min(120,Math.max(8,dist*pinch/dd));pinch=dd}
-  else{th-=(e.clientX-o[0])*.006;ph=Math.min(1.45,Math.max(.15,ph-(e.clientY-o[1])*.005))}
-});
-cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.min(120,Math.max(8,dist*(1+e.deltaY*.001)))},{passive:false});
-const sb=document.getElementById('spin');
-const setSpin=v=>{spin=v;sb.textContent='Spin: '+(v?'on':'off');sb.setAttribute('aria-pressed',v)};
-sb.onclick=()=>setSpin(!spin);
-if(matchMedia('(prefers-reduced-motion: reduce)').matches)setSpin(false);
-function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
-addEventListener('resize',resize);resize();
-function frame(t){
-  if(spin&&!pts.size)th+=.0025;
-  cam.position.set(dist*Math.sin(ph)*Math.sin(th),dist*Math.cos(ph),dist*Math.sin(ph)*Math.cos(th));
-  cam.lookAt(0,0,0);
-  const a=wp.array;
-  for(let i=0;i<wp.count;i++)a[i*3+1]=base[i*3+1]+Math.sin(t*.0008+base[i*3]*.5+base[i*3+2]*.4)*.1+Math.sin(i*12.9898)*.03;
-  wp.needsUpdate=true;
-  R.render(S,cam);
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-</script>
+    // Lighting
+    scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    dirLight.position.set(60, 110, 70);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const grid = new THREE.GridHelper(160, 32, 0x334155, 0x1e293b);
+    scene.add(grid);
+
+    // Helper from accessor min/max bounds [minX, minY, minZ], [maxX, maxY, maxZ]
+    function addBoxFromBounds(min, max, color, opacity = 1) {
+      const w = max[0] - min[0];
+      const h = max[1] - min[1];
+      const d = max[2] - min[2];
+      const geo = new THREE.BoxGeometry(w, h, d);
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        transparent: opacity < 1,
+        opacity,
+        roughness: 0.6,
+        metalness: 0.1
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(
+        (min[0] + max[0]) / 2,
+        (min[1] + max[1]) / 2,
+        (min[2] + max[2]) / 2
+      );
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      return mesh;
+    }
+
+    // 0: paving (accessor 1 bounds)
+    addBoxFromBounds([-75.0, -0.5, -65.0], [75.0, 0.05, 65.0], 0x475569);
+
+    // 1: paint_cream (accessor 3 bounds, height ~36.4, radius ~9)
+    addBoxFromBounds([-17.0, 0.0, -17.0], [17.0, 36.4, 17.0], 0xf3ead8);
+
+    // 2: concrete (accessor 5 bounds, cylinder height 39.4, radius 1.6)
+    addBoxFromBounds([-21.6, 0.0, -21.6], [21.6, 39.4, 21.6], 0x94a3b8);
+
+    // 3: glass (accessor 7 bounds, cylinder height 1.6, radius 9.1)
+    addBoxFromBounds([-17.1, 0.8, -17.1], [17.1, 36.0, 17.1], 0x38bdf8, 0.35);
+
+    // 4: paint_blue (accessor 9 bounds, cylinder height 3, radius 5)
+    const blueCyl = new THREE.Mesh(
+      new THREE.CylinderGeometry(5, 5, 3, 32),
+      new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.5 })
+    );
+    blueCyl.position.set(0, 37.9, 0);
+    scene.add(blueCyl);
+
+    // 5: paint_yellow (accessor 11 bounds: min [31, 0, 36], max [41, 1, 44])
+    addBoxFromBounds([31.0, 0.0, 36.0], [41.0, 1.0, 44.0], 0xeab308);
+
+    // 6 & 7: trunk & foliage clusters within accessor 13 & 15 bounds
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.85 });
+    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.7 });
+
+    const treeSpots = [
+      [-55, -45], [-25, -50], [10, -52], [48, -44],
+      [-58, 0],   [55, 5],   [-45, 45], [-10, 50], [22, 48], [58, 42]
+    ];
+
+    treeSpots.forEach(([x, z], idx) => {
+      const h = 3.54 + (idx % 3) * 1.8;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, h, 12), trunkMat);
+      trunk.position.set(x, h / 2, z);
+      trunk.castShadow = true;
+      scene.add(trunk);
+
+      const crown = new THREE.Mesh(new THREE.SphereGeometry(2.68, 18, 14), foliageMat);
+      crown.position.set(x, h + 1.8, z);
+      crown.castShadow = true;
+      scene.add(crown);
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
 </body>
 </html>
-```[cite: 1]
-
