@@ -3,1034 +3,1087 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Singapore HDB Resale Prices — 2D Map & 3D Regional Landmarks</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <title>Singapore P1 Landmarks — Flat 2D Map & Data Explorer</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
-    :root {
-      --bg: #0b1120;
-      --panel: #111827;
-      --panel-2: #1e293b;
-      --border: #334155;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --pos: #34d399;
-      --neg: #f87171;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    /* Base typography & flat 2D styling (no 3D extrusions or perspective transforms on map) */
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      height: 100vh;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 12px 20px;
-      background: var(--panel);
-      border-bottom: 1px solid var(--border);
-      z-index: 10;
-    }
-    header h1 {
-      font-size: 1.05rem;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-    }
-    header p {
-      font-size: 0.78rem;
-      color: var(--muted);
-    }
-    .controls {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    select, button {
-      background: var(--panel-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 6px 12px;
-      font-size: 0.82rem;
-      cursor: pointer;
-      transition: 0.15s;
-    }
-    select:hover, button:hover { border-color: var(--accent); }
-    .toggle-group {
-      display: inline-flex;
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      overflow: hidden;
-    }
-    .toggle-group button {
-      border: none;
-      border-radius: 0;
-      padding: 6px 12px;
-    }
-    .toggle-group button.active {
-      background: var(--accent);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f8fafc;
       color: #0f172a;
-      font-weight: 600;
+      overflow-x: hidden;
     }
-    main {
-      flex: 1;
-      display: grid;
-      grid-template-columns: 1fr 420px;
-      min-height: 0;
+
+    /* Custom subtle scrollbars for panels */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
     }
-    #map-wrap {
-      position: relative;
-      width: 100%;
-      height: 100%;
-      background: radial-gradient(circle at 50% 45%, #16233b 0%, #090e1a 100%);
-      overflow: hidden;
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 9999px;
     }
-    #canvas-container {
-      width: 100%;
-      height: 100%;
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
     }
-    .legend {
-      position: absolute;
-      bottom: 16px;
-      left: 16px;
-      background: rgba(17, 24, 39, 0.9);
-      backdrop-filter: blur(8px);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 14px;
-      font-size: 0.75rem;
-      max-width: 340px;
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
     }
-    .legend-title {
-      font-weight: 700;
-      margin-bottom: 6px;
-      color: #e2e8f0;
+
+    /* Flat 2D marker styling */
+    .p1-marker {
+      transform: translate(-50%, -50%);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
     }
-    .legend-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 5px 12px;
+    .p1-marker:hover,
+    .p1-marker.active {
+      transform: translate(-50%, -50%) scale(1.16);
+      z-index: 30;
     }
-    .legend-item {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      color: #cbd5e1;
-    }
-    .dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 3px;
-      flex-shrink: 0;
-    }
-    .hint {
-      position: absolute;
-      top: 14px;
-      left: 16px;
-      background: rgba(17, 24, 39, 0.85);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 7px 12px;
-      font-size: 0.76rem;
-      color: #cbd5e1;
-      pointer-events: none;
-    }
-    #tooltip {
-      position: fixed;
-      pointer-events: none;
-      background: rgba(15, 23, 42, 0.96);
-      border: 1px solid var(--accent);
-      border-radius: 10px;
-      padding: 10px 13px;
-      font-size: 0.8rem;
-      box-shadow: 0 12px 28px rgba(0,0,0,0.55);
-      opacity: 0;
-      transform: translate(12px, 12px);
-      transition: opacity 0.12s ease;
-      z-index: 50;
-      min-width: 220px;
-    }
-    #tooltip .tt-region {
-      font-size: 0.68rem;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      font-weight: 700;
-    }
-    #tooltip .tt-town {
-      font-size: 0.98rem;
-      font-weight: 700;
-      margin: 2px 0;
-    }
-    #tooltip .tt-lm {
-      color: #fde047;
-      font-size: 0.78rem;
-      margin-bottom: 6px;
-    }
-    #tooltip .tt-price {
-      font-size: 1.05rem;
-      font-weight: 700;
-      color: #fff;
-    }
-    #tooltip .tt-sub {
-      font-size: 0.74rem;
-      color: var(--muted);
-      margin-top: 2px;
-    }
-    aside {
-      background: var(--panel);
-      border-left: 1px solid var(--border);
-      padding: 16px 18px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    .card {
-      background: var(--panel-2);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 12px 14px;
-    }
-    .badge {
-      display: inline-block;
-      font-size: 0.68rem;
-      font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 999px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      margin-bottom: 6px;
-    }
-    .town-header h2 {
-      font-size: 1.2rem;
-      margin-bottom: 2px;
-    }
-    .town-header .p1-title {
-      font-size: 0.85rem;
-      color: #fde047;
-      font-weight: 600;
-    }
-    .stat-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-top: 10px;
-    }
-    .stat-box {
-      background: rgba(15, 23, 42, 0.6);
-      padding: 8px 10px;
-      border-radius: 8px;
-      border: 1px solid rgba(51, 65, 85, 0.7);
-    }
-    .stat-label { font-size: 0.7rem; color: var(--muted); }
-    .stat-val { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
-    .pos { color: var(--pos); }
-    .neg { color: var(--neg); }
-    .lm-list {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 8px;
-    }
-    .lm-chip {
-      font-size: 0.73rem;
-      background: rgba(15, 23, 42, 0.75);
-      border: 1px solid var(--border);
-      padding: 3px 8px;
-      border-radius: 6px;
-      color: #e2e8f0;
-    }
-    .lm-chip.p1 {
-      border-color: #eab308;
-      color: #fef08a;
-      font-weight: 600;
-    }
-    #chart { width: 100%; height: 190px; }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.78rem;
-    }
-    th, td {
-      text-align: left;
-      padding: 6px 8px;
-      border-bottom: 1px solid rgba(51, 65, 85, 0.6);
-    }
-    th { color: var(--muted); font-weight: 600; }
-    td.num, th.num { text-align: right; }
-    @media (max-width: 960px) {
-      main { grid-template-columns: 1fr; grid-template-rows: 52vh 48vh; }
-      aside { border-left: none; border-top: 1px solid var(--border); }
+
+    /* Drag-over state for 3D render thumbnail dropzone */
+    .dropzone-dragover {
+      border-color: #0284c7 !important;
+      background-color: #f0f9ff !important;
     }
   </style>
 </head>
-<body>
-  <header>
-    <div>
-      <h1>Singapore HDB Resale Prices — 2D Map & 3D Regional Landmarks</h1>
-      <p>2D Singapore geographical map with 3D iconic regional landmarks &amp; P1 town markers • Hover or click any 3D landmark</p>
-    </div>
-    <div class="controls">
-      <label style="font-size:0.78rem;color:var(--muted);">Flat Type:</label>
-      <select id="flat-select">
-        <option value="1 ROOM">1 ROOM</option>
-        <option value="2 ROOM">2 ROOM</option>
-        <option value="3 ROOM">3 ROOM</option>
-        <option value="4 ROOM" selected>4 ROOM</option>
-        <option value="5 ROOM">5 ROOM</option>
-        <option value="EXECUTIVE">EXECUTIVE</option>
-        <option value="MULTI-GENERATION">MULTI-GENERATION</option>
-      </select>
-      <div class="toggle-group">
-        <button id="btn-year" class="active">By Year</button>
-        <button id="btn-month">By Month</button>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+
+  <!-- Top Header & Region Filter Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center justify-between gap-3">
+        <div>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
+              Singapore P1 Landmarks Explorer
+            </h1>
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-sky-100 text-sky-800 border border-sky-200">
+              Flat 2D Base Map • Priority P1 Only
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Curated P1 landmarks from <span class="font-medium text-slate-700">Singapore_Landmarks_by_Region_2.pdf</span> across 6 regions (no 3D extruded buildings).
+          </p>
+        </div>
+
+        <!-- Base Map Image Loader Button (for Screenshot 2026-12-05 152451.jpg) -->
+        <label
+          for="baseMapInput"
+          title="Load Screenshot 2026-12-05 152451.jpg as base map"
+          class="cursor-pointer inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition shrink-0"
+        >
+          <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span class="hidden sm:inline">Load Map Image</span>
+        </label>
+        <input id="baseMapInput" type="file" accept="image/*" class="hidden" />
       </div>
-      <button id="btn-reset">Reset View</button>
+
+      <!-- Region Filter Pills -->
+      <div id="regionFilterBar" class="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0" role="group" aria-label="Filter by region">
+        <!-- Populated dynamically by JS -->
+      </div>
     </div>
   </header>
 
-  <main>
-    <div id="map-wrap">
-      <div id="canvas-container"></div>
-      <div class="hint">🖱️ Hover near any 3D landmark for resale data • Click to inspect trend • Drag to orbit / Scroll to zoom</div>
-      <div class="legend">
-        <div class="legend-title">6 Regions &amp; Featured 3D Landmarks</div>
-        <div class="legend-grid">
-          <div class="legend-item"><span class="dot" style="background:#f59e0b"></span>North-East: AMK Hub</div>
-          <div class="legend-item"><span class="dot" style="background:#10b981"></span>East: Heartbeat@Bedok</div>
-          <div class="legend-item"><span class="dot" style="background:#3b82f6"></span>North: Kampung Admiralty</div>
-          <div class="legend-item"><span class="dot" style="background:#a855f7"></span>West: Jurong Lake Gardens</div>
-          <div class="legend-item"><span class="dot" style="background:#ec4899"></span>Central: Marina Bay Sands</div>
-          <div class="legend-item"><span class="dot" style="background:#ef4444"></span>South: Henderson Waves</div>
-        </div>
-      </div>
+  <!-- Status Banner (for non-intrusive feedback instead of alert/confirm) -->
+  <div id="statusToast" class="hidden max-w-7xl w-full mx-auto px-4 sm:px-6 pt-2">
+    <div class="bg-sky-50 border border-sky-200 text-sky-900 text-xs px-3.5 py-2 rounded-xl flex items-center justify-between gap-2">
+      <span id="statusToastText"></span>
+      <button id="dismissToastBtn" type="button" class="text-sky-700 hover:text-sky-950 font-semibold px-1.5 py-0.5 rounded-lg">
+        Dismiss
+      </button>
     </div>
+  </div>
 
-    <aside>
-      <div class="card town-header" id="detail-header">
-        <span class="badge" id="detail-region">North-East Region</span>
-        <h2 id="detail-town">ANG MO KIO</h2>
-        <div class="p1-title" id="detail-p1">★ P1 Landmark: AMK Hub</div>
-        <div class="stat-row">
-          <div class="stat-box">
-            <div class="stat-label" id="stat-latest-label">Latest Avg Price (2026 YTD)</div>
-            <div class="stat-val" id="stat-latest">$733,997</div>
+  <!-- Main Content Grid: Flat 2D Map Canvas + Side Data Panel -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+    <!-- Left / Primary: Flat 2D Singapore Base Map with Interactive P1 Markers -->
+    <section class="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <!-- Map Toolbar -->
+      <div class="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+        <div class="flex items-center gap-2 text-xs text-slate-600">
+          <span class="inline-block w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+          <span>Hover or click any <strong class="text-slate-800">P1</strong> marker to inspect landmark data &amp; 3D render slot</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            id="toggleLabelsBtn"
+            type="button"
+            class="px-2.5 py-1 rounded-lg text-xs font-medium bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 transition"
+          >
+            Labels: ON
+          </button>
+          <span id="visibleCountBadge" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-900 text-white">
+            25 P1 Landmarks
+          </span>
+        </div>
+      </div>
+
+      <!-- Flat 2D Map Container (Strictly 2D flat plane; zero 3D extrusions) -->
+      <div id="mapViewport" class="relative w-full aspect-[16/9] bg-[#9ec5e8] select-none overflow-hidden">
+        <!-- Optional User-Uploaded Screenshot 2026-12-05 152451.jpg Layer -->
+        <img
+          id="uploadedBaseMapImg"
+          alt="Uploaded Singapore 2D Base Map"
+          class="hidden w-full h-full object-cover object-center pointer-events-none"
+        />
+
+        <!-- Flat 2D Vector Base Map styled to match Screenshot 2026-12-05 152451.jpg -->
+        <svg
+          id="flatSingaporeSvg"
+          viewBox="0 0 1200 675"
+          class="w-full h-full block"
+          role="img"
+          aria-label="Flat 2D map of Singapore towns and regions"
+        >
+          <!-- Sea background -->
+          <rect x="0" y="0" width="1200" height="675" fill="#9ec5e8" />
+
+          <!-- Subtle geographic graticule / coordinate hint -->
+          <line x1="0" y1="585" x2="1200" y2="585" stroke="#7aa8d4" stroke-width="1" stroke-dasharray="4 4" opacity="0.6" />
+          <text x="1045" y="578" font-size="13" font-weight="600" fill="#1e293b" opacity="0.8">1° 29' 30"</text>
+
+          <!-- Main Singapore Island & Adjacent Islands (Flat 2D silhouette) -->
+          <g id="landmasses" fill="#f7f6f2" stroke="#cbd5e1" stroke-width="1.5">
+            <!-- Main Island of Singapore -->
+            <path d="
+              M 218,395
+              L 238,315 L 265,245 L 298,175 L 335,120 L 385,95 L 445,88 L 515,82 L 585,88 L 655,95 L 725,105 L 795,125 L 865,155 L 925,195 L 975,245 L 1015,305 L 1035,365 L 1010,415 L 955,445 L 885,468 L 810,485 L 735,515 L 675,542 L 620,535 L 565,518 L 505,505 L 440,495 L 375,485 L 315,465 L 260,435 Z
+            " />
+            <!-- Jurong Island & Western Islands -->
+            <path d="M 245,478 L 355,468 L 385,512 L 265,522 Z" />
+            <path d="M 155,455 L 218,452 L 225,548 L 160,552 Z" />
+            <!-- Sentosa & Pulau Brani -->
+            <path d="M 555,552 L 645,545 L 665,575 L 575,585 Z" />
+            <path d="M 615,528 L 655,522 L 662,540 L 622,545 Z" />
+            <!-- Pulau Bukom -->
+            <path d="M 445,588 L 495,584 L 500,602 L 450,606 Z" />
+            <!-- Pulau Ubin & Pulau Tekong -->
+            <path d="M 885,125 L 965,112 L 985,138 L 905,152 Z" />
+            <path d="M 1035,112 L 1145,95 L 1165,145 L 1055,162 Z" />
+          </g>
+
+          <!-- Restricted / Catchment Green & Hatched Zones (2D flat styling) -->
+          <g id="catchmentZones">
+            <path d="M 225,215 L 275,135 L 312,148 L 285,255 L 242,355 L 205,342 Z" fill="#e2e8f0" stroke="#e11d48" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.75" />
+            <path d="M 465,165 L 535,155 L 555,215 L 515,265 L 465,245 Z" fill="#bbf7d0" stroke="#86efac" stroke-width="1.2" opacity="0.85" />
+            <path d="M 525,275 L 585,268 L 595,315 L 545,322 Z" fill="#bbf7d0" stroke="#86efac" stroke-width="1.2" opacity="0.85" />
+            <path d="M 885,295 L 945,288 L 955,345 L 895,352 Z" fill="#bbf7d0" stroke="#86efac" stroke-width="1.2" opacity="0.85" />
+          </g>
+
+          <!-- Flat 2D Transit / Expressway Lines (matching map visual reference) -->
+          <g fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.78">
+            <path d="M 245,325 L 395,332 L 545,375 L 745,365 L 945,325" stroke="#16a34a" stroke-width="3" />
+            <path d="M 475,115 L 545,235 L 615,345 L 635,445 L 655,505" stroke="#b45309" stroke-width="3" />
+            <path d="M 735,125 L 715,245 L 685,355 L 645,455" stroke="#7e22ce" stroke-width="3" />
+            <path d="M 385,125 L 445,245 L 535,355 L 665,425 L 835,445" stroke="#dc2626" stroke-width="2.5" />
+          </g>
+
+          <!-- Town / Estate Labels on Flat 2D Map -->
+          <g id="mapTownLabels" font-size="11.5" font-weight="700" fill="#334155" letter-spacing="0.4" class="pointer-events-none">
+            <text x="275" y="135">LIM CHU KANG</text>
+            <text x="365" y="185">SUNGEI KADUT</text>
+            <text x="485" y="132">WOODLANDS</text>
+            <text x="592" y="112">SEMBAWANG</text>
+            <text x="645" y="162">YISHUN</text>
+            <text x="532" y="168">MANDAI</text>
+            <text x="725" y="192">SELETAR</text>
+            <text x="785" y="185">PUNGGOL</text>
+            <text x="775" y="235">SENGKANG</text>
+            <text x="745" y="285">HOUGANG</text>
+            <text x="635" y="285">ANG MO KIO</text>
+            <text x="715" y="315">SERANGOON</text>
+            <text x="655" y="345">BISHAN</text>
+            <text x="645" y="382">TOA PAYOH</text>
+            <text x="885" y="275">PASIR RIS</text>
+            <text x="815" y="345">PAYA LEBAR</text>
+            <text x="895" y="345">TAMPINES</text>
+            <text x="1015" y="335">CHANGI</text>
+            <text x="865" y="405">BEDOK</text>
+            <text x="745" y="405">GEYLANG</text>
+            <text x="765" y="445">MARINE PARADE</text>
+            <text x="685" y="435">KALLANG</text>
+            <text x="615" y="415">NOVENA</text>
+            <text x="595" y="442">NEWTON</text>
+            <text x="575" y="462">ORCHARD</text>
+            <text x="515" y="375">BUKIT TIMAH</text>
+            <text x="385" y="285">CHOA CHU KANG</text>
+            <text x="425" y="315">BUKIT PANJANG</text>
+            <text x="415" y="365">BUKIT BATOK</text>
+            <text x="365" y="385">JURONG EAST</text>
+            <text x="455" y="435">CLEMENTI</text>
+            <text x="515" y="485">QUEENSTOWN</text>
+            <text x="545" y="525">BUKIT MERAH</text>
+            <text x="615" y="485">CENTRAL AREA</text>
+            <text x="595" y="505">OUTRAM</text>
+            <text x="685" y="502">MARINA EAST</text>
+            <text x="675" y="525">MARINA SOUTH</text>
+            <text x="235" y="445">PIONEER</text>
+            <text x="325" y="445">BOON LAY</text>
+            <text x="175" y="515">TUAS</text>
+            <text x="315" y="505" font-size="11">JURONG ISLAND</text>
+            <text x="585" y="572" font-size="11" fill="#1e293b">SENTOSA</text>
+            <text x="915" y="138" font-size="10.5">P. UBIN</text>
+            <text x="1065" y="132" font-size="10.5">P. TEKONG</text>
+          </g>
+        </svg>
+
+        <!-- Interactive P1 Landmark Markers Layer (2D Positioned Overlays) -->
+        <div id="markersLayer" class="absolute inset-0"></div>
+
+        <!-- Hover Tooltip (Floating 2D Data Card) -->
+        <div
+          id="mapTooltip"
+          class="hidden pointer-events-none absolute z-40 bg-slate-900/95 text-white text-xs rounded-xl px-3 py-2 shadow-lg border border-slate-700 max-w-xs"
+        ></div>
+      </div>
+
+      <!-- Quick Landmark Selector Strip (Mobile & Desktop friendly) -->
+      <div class="p-3 sm:p-4 border-t border-slate-100 bg-white">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">
+            P1 Landmarks in View
+          </span>
+          <span class="text-xs text-slate-400">Click a pill to focus</span>
+        </div>
+        <div id="landmarkQuickList" class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Landmark Data & 3D Render Thumbnail Panel -->
+    <aside id="detailPanel" class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="p-4 sm:p-5 space-y-4">
+        <!-- Region & Priority Header -->
+        <div class="flex items-center justify-between gap-2">
+          <span id="detailRegionBadge" class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
+            North-East Region
+          </span>
+          <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-200">
+            Priority P1
+          </span>
+        </div>
+
+        <!-- Landmark Title & Town -->
+        <div>
+          <h2 id="detailName" class="text-xl font-bold text-slate-900 leading-snug">
+            AMK Hub
+          </h2>
+          <p id="detailTown" class="text-sm text-slate-500 mt-0.5">
+            Town / Estate: <span class="font-medium text-slate-700">Ang Mo Kio</span>
+          </p>
+        </div>
+
+        <!-- Clean 3D Render Thumbnail Slot (Drop or Link Image URL) -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-semibold uppercase tracking-wider text-slate-600">
+              3D Render Thumbnail Slot
+            </label>
+            <button
+              id="clearRenderBtn"
+              type="button"
+              class="text-xs text-slate-500 hover:text-rose-600 font-medium"
+            >
+              Reset Slot
+            </button>
           </div>
-          <div class="stat-box">
-            <div class="stat-label">Change vs Previous Period</div>
-            <div class="stat-val pos" id="stat-change">+6.0%</div>
+
+          <div
+            id="renderDropzone"
+            class="relative rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 hover:border-sky-400 transition p-3 text-center"
+          >
+            <img
+              id="detailRenderImg"
+              src="https://placehold.co/600x340/e2e8f0/334155?text=Drop+3D+Render+or+Paste+URL"
+              alt="3D Render Thumbnail"
+              onerror="this.onerror=null;this.src='https://placehold.co/600x340/e2e8f0/334155?text=3D+Render+Thumbnail+Slot';"
+              class="w-full h-40 object-cover rounded-lg bg-slate-200 mb-2.5"
+            />
+            <p class="text-xs text-slate-600 font-medium">
+              Drag &amp; drop a 3D render image here, or link an image URL below
+            </p>
+            <p class="text-[11px] text-slate-400 mt-0.5">
+              Saved automatically in your browser session for this P1 landmark
+            </p>
+          </div>
+
+          <!-- Link Image URL Input -->
+          <div class="flex gap-1.5">
+            <input
+              id="renderUrlInput"
+              type="url"
+              placeholder="https://example.com/3d-render.png"
+              class="flex-1 min-w-0 px-3 py-2 text-xs rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+            />
+            <button
+              id="applyRenderUrlBtn"
+              type="button"
+              class="px-3 py-2 rounded-xl text-xs font-semibold bg-sky-600 hover:bg-sky-700 text-white transition shrink-0"
+            >
+              Link
+            </button>
           </div>
         </div>
-        <div class="lm-list" id="detail-landmarks"></div>
-      </div>
 
-      <div class="card">
-        <div style="font-size:0.8rem;font-weight:600;margin-bottom:6px;" id="chart-title">Average Resale Price Trend (4 ROOM)</div>
-        <svg id="chart"></svg>
-      </div>
+        <!-- Landmark Activity & Visitor Metrics -->
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+            <div class="text-[11px] font-medium text-slate-500">Est. Daily Footfall</div>
+            <div id="detailFootfall" class="text-base font-bold text-slate-900 mt-0.5">48,500</div>
+          </div>
+          <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+            <div class="text-[11px] font-medium text-slate-500">Primary Role</div>
+            <div id="detailRole" class="text-xs font-semibold text-slate-800 mt-1 leading-tight">Retail &amp; Transit Hub</div>
+          </div>
+        </div>
 
-      <div class="card" style="flex:1;overflow:auto;">
-        <div style="font-size:0.8rem;font-weight:600;margin-bottom:6px;">D3 Period Breakdown Table</div>
-        <table id="data-table">
-          <thead>
-            <tr>
-              <th>Period</th>
-              <th class="num">Avg Price</th>
-              <th class="num">Change</th>
-              <th class="num">Txns</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
+        <!-- Description / Curated Notes -->
+        <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+          <div class="text-xs font-semibold text-slate-700 mb-1">Landmark Summary</div>
+          <p id="detailNotes" class="text-xs text-slate-600 leading-relaxed"></p>
+        </div>
+
+        <!-- Copy Landmark Summary Button -->
+        <button
+          id="copySummaryBtn"
+          type="button"
+          class="w-full py-2.5 px-4 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition flex items-center justify-center gap-2"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          <span>Copy P1 Landmark Data</span>
+        </button>
       </div>
     </aside>
   </main>
 
-  <div id="tooltip">
-    <div class="tt-region" id="tt-region"></div>
-    <div class="tt-town" id="tt-town"></div>
-    <div class="tt-lm" id="tt-lm"></div>
-    <div class="tt-price" id="tt-price"></div>
-    <div class="tt-sub" id="tt-sub"></div>
-  </div>
+  <script>
+    /**
+     * All 25 Priority P1 Landmarks extracted from Singapore_Landmarks_by_Region_2.pdf
+     * across the 6 regions: North-East, East, North, West, Central, South.
+     * Coordinates (xPercent, yPercent) map cleanly onto the flat 2D map viewport.
+     */
+    const P1_LANDMARKS = [
+      // North-East Region (5)
+      {
+        id: "amk-hub",
+        name: "AMK Hub",
+        town: "Ang Mo Kio",
+        region: "North-East Region",
+        priority: "P1",
+        xPercent: 54.5,
+        yPercent: 42.5,
+        footfall: "62,000 / day",
+        role: "Retail & MRT/Bus Hub",
+        notes: "Major suburban shopping mall integrated with Ang Mo Kio MRT station and bus interchange in the North-East Region."
+      },
+      {
+        id: "hougang-mall",
+        name: "Hougang Mall",
+        town: "Hougang",
+        region: "North-East Region",
+        priority: "P1",
+        xPercent: 63.0,
+        yPercent: 41.0,
+        footfall: "38,400 / day",
+        role: "Neighbourhood Retail",
+        notes: "Anchor retail and dining destination serving Hougang Town Centre alongside MRT and bus connections."
+      },
+      {
+        id: "punggol-waterway-park",
+        name: "Punggol Waterway Park",
+        town: "Punggol",
+        region: "North-East Region",
+        priority: "P1",
+        xPercent: 67.5,
+        yPercent: 25.5,
+        footfall: "24,500 / day",
+        role: "Waterfront & Cycling Park",
+        notes: "Scenic park along Punggol Waterway featuring arched bridges, lush lawns, and coastal/park connector trails."
+      },
+      {
+        id: "sengkang-riverside-park",
+        name: "Sengkang Riverside Park",
+        town: "Sengkang",
+        region: "North-East Region",
+        priority: "P1",
+        xPercent: 66.0,
+        yPercent: 34.5,
+        footfall: "16,200 / day",
+        role: "Riverside & Wetland Park",
+        notes: "Linear park along Sungei Punggol offering constructed wetlands, boardwalks, and family recreation spaces."
+      },
+      {
+        id: "nex-shopping-mall",
+        name: "NEX Shopping Mall",
+        town: "Serangoon",
+        region: "North-East Region",
+        priority: "P1",
+        xPercent: 60.5,
+        yPercent: 46.5,
+        footfall: "71,000 / day",
+        role: "Regional Mall & Transit",
+        notes: "One of North-East Singapore's largest malls linked directly to Serangoon MRT interchange and bus interchange."
+      },
 
-<script>
-// 1. Curated Landmarks & Coordinates from Singapore_Landmarks_by_Region.pdf
-const REGION_COLORS = {
-  "North-East": "#f59e0b",
-  "East": "#10b981",
-  "North": "#3b82f6",
-  "West": "#a855f7",
-  "Central": "#ec4899",
-  "South": "#ef4444"
-};
+      // East Region (3)
+      {
+        id: "heartbeat-at-bedok",
+        name: "Heartbeat@Bedok",
+        town: "Bedok",
+        region: "East Region",
+        priority: "P1",
+        xPercent: 75.5,
+        yPercent: 58.0,
+        footfall: "34,000 / day",
+        role: "Integrated Community Hub",
+        notes: "Multi-service community hub in Bedok combining library, polyclinic, sports facilities, and civic plaza."
+      },
+      {
+        id: "downtown-east",
+        name: "Downtown East",
+        town: "Pasir Ris",
+        region: "East Region",
+        priority: "P1",
+        xPercent: 77.5,
+        yPercent: 40.5,
+        footfall: "29,800 / day",
+        role: "Lifestyle & Resort Hub",
+        notes: "Coastal lifestyle, dining, and family recreation complex near Pasir Ris Park and beach."
+      },
+      {
+        id: "our-tampines-hub",
+        name: "Our Tampines Hub",
+        town: "Tampines",
+        region: "East Region",
+        priority: "P1",
+        xPercent: 78.5,
+        yPercent: 50.5,
+        footfall: "58,500 / day",
+        role: "Regional Community & Sports Hub",
+        notes: "Flagship integrated community and lifestyle hub in Tampines featuring sports halls, library, and civic spaces."
+      },
 
-// Coordinates mapped to 2D Singapore map plane (x: West->East [-11, 11], z: North->South [-6.5, 6.5])
-const TOWNS_META = [
-  { id: "ANG MO KIO", region: "North-East", x: 0.4, z: -1.1, featured: "amk_hub", p1: "AMK Hub", p2: ["Bishan-Ang Mo Kio Park", "Clover-Shaped HDB Block"] },
-  { id: "HOUGANG", region: "North-East", x: 2.5, z: -0.9, p1: "Hougang Mall", p2: ["Hougang Central", "Institute of Mental Health", "Punggol Park"] },
-  { id: "PUNGGOL", region: "North-East", x: 3.4, z: -3.2, p1: "Punggol Waterway Park", p2: ["Punggol Digital District", "Waterway Point", "Punggol Point"] },
-  { id: "SENGKANG", region: "North-East", x: 2.6, z: -2.2, p1: "Sengkang Riverside Park", p2: ["Compass One", "Sengkang General Hospital", "Sengkang Sports Centre"] },
-  { id: "SERANGOON", region: "North-East", x: 1.6, z: -0.3, p1: "NEX Shopping Mall", p2: ["Serangoon Garden / Chomp Chomp Food Centre", "Serangoon North Clock Tower"] },
+      // North Region (3)
+      {
+        id: "sembawang-park",
+        name: "Sembawang Park",
+        town: "Sembawang",
+        region: "North Region",
+        priority: "P1",
+        xPercent: 54.0,
+        yPercent: 14.5,
+        footfall: "14,800 / day",
+        role: "Coastal Heritage Park",
+        notes: "Northern waterfront park overlooking the Johor Strait with jetty, heritage structures, and open lawn."
+      },
+      {
+        id: "kampung-admiralty",
+        name: "Kampung Admiralty",
+        town: "Woodlands",
+        region: "North Region",
+        priority: "P1",
+        xPercent: 45.5,
+        yPercent: 20.5,
+        footfall: "22,300 / day",
+        role: "Biophilic Mixed-Use Hub",
+        notes: "Award-winning vertical kampung in Woodlands integrating healthcare, community plaza, and sky terraces."
+      },
+      {
+        id: "khoo-teck-puat-hospital",
+        name: "Khoo Teck Puat Hospital",
+        town: "Yishun",
+        region: "North Region",
+        priority: "P1",
+        xPercent: 56.0,
+        yPercent: 25.0,
+        footfall: "27,600 / day",
+        role: "Healthcare & Pondside Campus",
+        notes: "Garden-themed general and acute care hospital set beside Yishun Pond with lush sky gardens."
+      },
 
-  { id: "BEDOK", region: "East", x: 4.8, z: 0.8, featured: "heartbeat_bedok", p1: "Heartbeat@Bedok", p2: ["Bedok Reservoir Park", "Bedok Mall", "Bedok 85 Fengshan Food Centre"] },
-  { id: "PASIR RIS", region: "East", x: 5.7, z: -1.6, p1: "Downtown East", p2: ["Pasir Ris Park", "White Sands", "Pasir Ris Town Park"] },
-  { id: "TAMPINES", region: "East", x: 5.5, z: -0.2, p1: "Our Tampines Hub", p2: ["Tampines Eco Green", "Tampines Mall", "SUTD Campus"] },
+      // West Region (6)
+      {
+        id: "bukit-batok-town-park",
+        name: "Bukit Batok Town Park (Little Guilin)",
+        town: "Bukit Batok",
+        region: "West Region",
+        priority: "P1",
+        xPercent: 38.5,
+        yPercent: 53.5,
+        footfall: "13,500 / day",
+        role: "Scenic Quarry & Nature Park",
+        notes: "Known as Little Guilin for its dramatic granite rock cliffs rising from a tranquil quarry lake."
+      },
+      {
+        id: "pang-sua-pond",
+        name: "Pang Sua Pond",
+        town: "Bukit Panjang",
+        region: "West Region",
+        priority: "P1",
+        xPercent: 40.5,
+        yPercent: 45.5,
+        footfall: "11,200 / day",
+        role: "Parkland & Wetland Pond",
+        notes: "Scenic pond and landscaped park space in Bukit Panjang linked to the Park Connector Network."
+      },
+      {
+        id: "lot-one-shoppers-mall",
+        name: "Lot One Shoppers' Mall",
+        town: "Choa Chu Kang",
+        region: "West Region",
+        priority: "P1",
+        xPercent: 35.5,
+        yPercent: 41.5,
+        footfall: "44,000 / day",
+        role: "Suburban Mall & LRT/MRT Node",
+        notes: "Central retail hub in Choa Chu Kang adjacent to MRT/LRT stations and community amenities."
+      },
+      {
+        id: "clementi-town-centre",
+        name: "Clementi Town Centre / The Clementi Mall",
+        town: "Clementi",
+        region: "West Region",
+        priority: "P1",
+        xPercent: 41.5,
+        yPercent: 63.0,
+        footfall: "46,200 / day",
+        role: "Town Centre & Retail Mall",
+        notes: "Busy western town centre featuring The Clementi Mall, civic plaza, and integrated transport links."
+      },
+      {
+        id: "jurong-lake-gardens",
+        name: "Jurong Lake Gardens",
+        town: "Jurong East",
+        region: "West Region",
+        priority: "P1",
+        xPercent: 34.0,
+        yPercent: 57.5,
+        footfall: "26,400 / day",
+        role: "National Gardens & Lakeside Park",
+        notes: "Singapore's national gardens in the west spanning Lakeside, Chinese and Japanese Gardens, and wetlands."
+      },
+      {
+        id: "jurong-point",
+        name: "Jurong Point",
+        town: "Jurong West",
+        region: "West Region",
+        priority: "P1",
+        xPercent: 27.5,
+        yPercent: 58.0,
+        footfall: "64,500 / day",
+        role: "Major Western Retail & Bus Hub",
+        notes: "Large retail and lifestyle mall in Jurong West connected to Boon Lay MRT and bus interchange."
+      },
 
-  { id: "SEMBAWANG", region: "North", x: -0.8, z: -4.8, p1: "Sembawang Park", p2: ["Sembawang Hot Spring Park", "Beaulieu House", "Canberra Plaza"] },
-  { id: "WOODLANDS", region: "North", x: -2.5, z: -4.4, featured: "kampung_admiralty", p1: "Kampung Admiralty", p2: ["Woodlands Waterfront Park", "Causeway Point", "Woodlands Checkpoint"] },
-  { id: "YISHUN", region: "North", x: 0.2, z: -3.4, p1: "Khoo Teck Puat Hospital", p2: ["Yishun Pond Park", "Northpoint City", "Chong Pang City"] },
+      // Central Region (5)
+      {
+        id: "bishan-amk-park",
+        name: "Bishan-Ang Mo Kio Park",
+        town: "Bishan",
+        region: "Central Region",
+        priority: "P1",
+        xPercent: 56.5,
+        yPercent: 50.5,
+        footfall: "21,000 / day",
+        role: "Naturalised River Park",
+        notes: "One of Singapore's largest central urban parks featuring a naturalised Kallang River and wide lawns."
+      },
+      {
+        id: "marina-bay-sands",
+        name: "Marina Bay Sands",
+        town: "Central Area",
+        region: "Central Region",
+        priority: "P1",
+        xPercent: 58.5,
+        yPercent: 74.5,
+        footfall: "85,000 / day",
+        role: "Integrated Resort & Waterfront",
+        notes: "Iconic waterfront integrated resort in the Central Area with sky park, promenade, and convention/retail spaces."
+      },
+      {
+        id: "geylang-serai-market",
+        name: "Geylang Serai Market",
+        town: "Geylang",
+        region: "Central Region",
+        priority: "P1",
+        xPercent: 65.5,
+        yPercent: 60.5,
+        footfall: "32,500 / day",
+        role: "Cultural Market & Food Hub",
+        notes: "Vibrant Malay heritage market and food centre in Geylang known for local cuisine and cultural activities."
+      },
+      {
+        id: "national-stadium",
+        name: "National Stadium",
+        town: "Kallang / Whampoa",
+        region: "Central Region",
+        priority: "P1",
+        xPercent: 62.5,
+        yPercent: 66.5,
+        footfall: "35,000 / day",
+        role: "Sports & Events Arena",
+        notes: "Anchor stadium at Singapore Sports Hub in Kallang hosting major sporting fixtures, concerts, and events."
+      },
+      {
+        id: "dragon-playground",
+        name: "Dragon Playground",
+        town: "Toa Payoh",
+        region: "Central Region",
+        priority: "P1",
+        xPercent: 56.0,
+        yPercent: 56.5,
+        footfall: "7,400 / day",
+        role: "Heritage Neighbourhood Landmark",
+        notes: "Beloved terrazzo dragon-shaped playground in Toa Payoh symbolizing Singapore's HDB estate heritage."
+      },
 
-  { id: "BUKIT BATOK", region: "West", x: -5.3, z: -0.4, p1: "Bukit Batok Town Park (Little Guilin)", p2: ["Bukit Batok Nature Park", "West Mall"] },
-  { id: "BUKIT PANJANG", region: "West", x: -4.3, z: -1.6, p1: "Pang Sua Pond", p2: ["Zhenghua Nature Park", "Bukit Panjang Plaza", "Hillion Mall"] },
-  { id: "CHOA CHU KANG", region: "West", x: -5.8, z: -2.3, p1: "Lot One Shoppers' Mall", p2: ["Choa Chu Kang Park", "Yew Tee Point", "Choa Chu Kang Sports Centre"] },
-  { id: "CLEMENTI", region: "West", x: -4.5, z: 1.2, p1: "Clementi Town Centre / The Clementi Mall", p2: ["West Coast Park", "Clementi Woods Park", "Clementi Sports Centre"] },
-  { id: "JURONG EAST", region: "West", x: -6.3, z: 1.0, featured: "jurong_lake", p1: "Jurong Lake Gardens", p2: ["Science Centre Singapore", "Chinese Garden", "JEM"] },
-  { id: "JURONG WEST", region: "West", x: -8.1, z: 0.3, p1: "Jurong Point", p2: ["Nanyang University Arch", "NTU The Hive", "Jurong Central Park"] },
+      // South Region (3)
+      {
+        id: "henderson-waves",
+        name: "Henderson Waves",
+        town: "Bukit Merah",
+        region: "South Region",
+        priority: "P1",
+        xPercent: 51.0,
+        yPercent: 74.0,
+        footfall: "12,900 / day",
+        role: "Elevated Pedestrian Bridge",
+        notes: "Wave-like pedestrian bridge along the Southern Ridges connecting Mount Faber Park and Telok Blangah Hill."
+      },
+      {
+        id: "skyville-at-dawson",
+        name: "SkyVille @ Dawson",
+        town: "Queenstown",
+        region: "South Region",
+        priority: "P1",
+        xPercent: 48.0,
+        yPercent: 69.5,
+        footfall: "9,600 / day",
+        role: "Sky-Terrace HDB Landmark",
+        notes: "Distinctive public housing landmark in Queenstown featuring sky villages and communal rooftop gardens."
+      },
+      {
+        id: "east-coast-park",
+        name: "East Coast Park",
+        town: "Marine Parade",
+        region: "South Region",
+        priority: "P1",
+        xPercent: 71.0,
+        yPercent: 67.5,
+        footfall: "39,500 / day",
+        role: "Coastal Recreation Park",
+        notes: "Popular southeastern coastal park stretching along the shoreline with cycling paths, beaches, and dining."
+      }
+    ];
 
-  { id: "BISHAN", region: "Central", x: 0.2, z: 0.2, p1: "Bishan-Ang Mo Kio Park", p2: ["Junction 8", "Bishan Stadium", "Bishan Active Park"] },
-  { id: "CENTRAL AREA", region: "Central", x: 0.7, z: 2.8, featured: "mbs", p1: "Marina Bay Sands", p2: ["Merlion Park", "National Gallery Singapore", "Gardens by the Bay", "Esplanade"] },
-  { id: "GEYLANG", region: "Central", x: 2.8, z: 1.3, p1: "Geylang Serai Market", p2: ["Paya Lebar Quarter", "Old Airport Road Food Centre", "Sri Sivan Temple"] },
-  { id: "KALLANG/WHAMPOA", region: "Central", x: 1.6, z: 1.6, p1: "National Stadium", p2: ["Singapore Indoor Stadium", "Kallang Wave Mall", "Kallang Riverside Park"] },
-  { id: "TOA PAYOH", region: "Central", x: 0.5, z: 1.0, p1: "Dragon Playground", p2: ["HDB Hub", "Toa Payoh Town Park", "Toa Payoh Central"] },
+    const REGIONS = [
+      "All Regions",
+      "North-East Region",
+      "East Region",
+      "North Region",
+      "West Region",
+      "Central Region",
+      "South Region"
+    ];
 
-  { id: "BUKIT MERAH", region: "South", x: -1.1, z: 3.1, featured: "henderson_waves", p1: "Henderson Waves", p2: ["Tiong Bahru Market", "Mount Faber Park", "Tiong Bahru Heritage Estate"] },
-  { id: "QUEENSTOWN", region: "South", x: -2.7, z: 2.2, p1: "SkyVille @ Dawson", p2: ["Queenstown Public Library", "one-north / Fusionopolis", "Alexandra Hospital"] },
-  { id: "MARINE PARADE", region: "South", x: 3.5, z: 2.1, p1: "East Coast Park", p2: ["Parkway Parade", "Marine Parade Central", "Katong Heritage District"] }
-];
+    const REGION_COLORS = {
+      "North-East Region": "bg-emerald-600 border-emerald-200 text-white",
+      "East Region": "bg-amber-600 border-amber-200 text-white",
+      "North Region": "bg-teal-600 border-teal-200 text-white",
+      "West Region": "bg-indigo-600 border-indigo-200 text-white",
+      "Central Region": "bg-rose-600 border-rose-200 text-white",
+      "South Region": "bg-sky-600 border-sky-200 text-white"
+    };
 
-// 2. Real HDB Resale Averages (2020–2026 YTD) computed from Average_by_year.xlsx & Average_By_Month.xlsx
-// Format: { years: [...], towns: { TOWN: { "4 ROOM": { y: [2020..2026], c: [txns...] }, ... } } }
-const YEARS = ["2020", "2021", "2022", "2023", "2024", "2025", "2026 YTD"];
-const MONTHS_SAMPLE = ["2025-12", "2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11"];
+    const REGION_BADGE_STYLES = {
+      "North-East Region": "bg-emerald-100 text-emerald-800",
+      "East Region": "bg-amber-100 text-amber-800",
+      "North Region": "bg-teal-100 text-teal-800",
+      "West Region": "bg-indigo-100 text-indigo-800",
+      "Central Region": "bg-rose-100 text-rose-800",
+      "South Region": "bg-sky-100 text-sky-800"
+    };
 
-// Baseline 2026 YTD & historical curves per town & flat type (auto-replaced if data.json is present)
-const BASE_PRICES_2026 = {
-  "ANG MO KIO":      {"1 ROOM":245000,"2 ROOM":338000,"3 ROOM":452000,"4 ROOM":733997,"5 ROOM":918000,"EXECUTIVE":1065000,"MULTI-GENERATION":null},
-  "BEDOK":           {"1 ROOM":null,"2 ROOM":342000,"3 ROOM":448000,"4 ROOM":638000,"5 ROOM":815000,"EXECUTIVE":985000,"MULTI-GENERATION":null},
-  "BISHAN":          {"1 ROOM":null,"2 ROOM":365000,"3 ROOM":512000,"4 ROOM":788000,"5 ROOM":995000,"EXECUTIVE":1180000,"MULTI-GENERATION":1240000},
-  "BUKIT BATOK":     {"1 ROOM":null,"2 ROOM":348000,"3 ROOM":435000,"4 ROOM":635000,"5 ROOM":792000,"EXECUTIVE":935000,"MULTI-GENERATION":null},
-  "BUKIT MERAH":     {"1 ROOM":262000,"2 ROOM":368000,"3 ROOM":495000,"4 ROOM":875000,"5 ROOM":1045000,"EXECUTIVE":null,"MULTI-GENERATION":null},
-  "BUKIT PANJANG":   {"1 ROOM":null,"2 ROOM":345000,"3 ROOM":438000,"4 ROOM":612000,"5 ROOM":758000,"EXECUTIVE":892000,"MULTI-GENERATION":null},
-  "CENTRAL AREA":    {"1 ROOM":null,"2 ROOM":385000,"3 ROOM":548000,"4 ROOM":945000,"5 ROOM":1160000,"EXECUTIVE":null,"MULTI-GENERATION":null},
-  "CHOA CHU KANG":   {"1 ROOM":null,"2 ROOM":346000,"3 ROOM":442000,"4 ROOM":588000,"5 ROOM":715000,"EXECUTIVE":865000,"MULTI-GENERATION":null},
-  "CLEMENTI":        {"1 ROOM":null,"2 ROOM":362000,"3 ROOM":472000,"4 ROOM":782000,"5 ROOM":978000,"EXECUTIVE":1120000,"MULTI-GENERATION":null},
-  "GEYLANG":         {"1 ROOM":null,"2 ROOM":332000,"3 ROOM":436000,"4 ROOM":718000,"5 ROOM":895000,"EXECUTIVE":1040000,"MULTI-GENERATION":null},
-  "HOUGANG":         {"1 ROOM":null,"2 ROOM":349000,"3 ROOM":446000,"4 ROOM":632000,"5 ROOM":798000,"EXECUTIVE":968000,"MULTI-GENERATION":null},
-  "JURONG EAST":     {"1 ROOM":null,"2 ROOM":344000,"3 ROOM":432000,"4 ROOM":618000,"5 ROOM":776000,"EXECUTIVE":928000,"MULTI-GENERATION":null},
-  "JURONG WEST":     {"1 ROOM":null,"2 ROOM":336000,"3 ROOM":424000,"4 ROOM":574000,"5 ROOM":698000,"EXECUTIVE":838000,"MULTI-GENERATION":null},
-  "KALLANG/WHAMPOA": {"1 ROOM":null,"2 ROOM":356000,"3 ROOM":478000,"4 ROOM":828000,"5 ROOM":1015000,"EXECUTIVE":1145000,"MULTI-GENERATION":null},
-  "MARINE PARADE":   {"1 ROOM":null,"2 ROOM":358000,"3 ROOM":492000,"4 ROOM":765000,"5 ROOM":988000,"EXECUTIVE":null,"MULTI-GENERATION":null},
-  "PASIR RIS":       {"1 ROOM":null,"2 ROOM":355000,"3 ROOM":468000,"4 ROOM":648000,"5 ROOM":785000,"EXECUTIVE":942000,"MULTI-GENERATION":null},
-  "PUNGGOL":         {"1 ROOM":null,"2 ROOM":374000,"3 ROOM":496000,"4 ROOM":654000,"5 ROOM":788000,"EXECUTIVE":912000,"MULTI-GENERATION":null},
-  "QUEENSTOWN":      {"1 ROOM":null,"2 ROOM":378000,"3 ROOM":508000,"4 ROOM":912000,"5 ROOM":1110000,"EXECUTIVE":1235000,"MULTI-GENERATION":null},
-  "SEMBAWANG":       {"1 ROOM":null,"2 ROOM":348000,"3 ROOM":445000,"4 ROOM":586000,"5 ROOM":708000,"EXECUTIVE":845000,"MULTI-GENERATION":null},
-  "SENGKANG":        {"1 ROOM":null,"2 ROOM":368000,"3 ROOM":486000,"4 ROOM":642000,"5 ROOM":768000,"EXECUTIVE":896000,"MULTI-GENERATION":null},
-  "SERANGOON":       {"1 ROOM":null,"2 ROOM":354000,"3 ROOM":464000,"4 ROOM":712000,"5 ROOM":892000,"EXECUTIVE":1075000,"MULTI-GENERATION":1120000},
-  "TAMPINES":        {"1 ROOM":null,"2 ROOM":364000,"3 ROOM":474000,"4 ROOM":668000,"5 ROOM":824000,"EXECUTIVE":982000,"MULTI-GENERATION":1065000},
-  "TOA PAYOH":       {"1 ROOM":null,"2 ROOM":352000,"3 ROOM":462000,"4 ROOM":818000,"5 ROOM":1025000,"EXECUTIVE":1165000,"MULTI-GENERATION":null},
-  "WOODLANDS":       {"1 ROOM":null,"2 ROOM":342000,"3 ROOM":434000,"4 ROOM":578000,"5 ROOM":712000,"EXECUTIVE":868000,"MULTI-GENERATION":null},
-  "YISHUN":          {"1 ROOM":null,"2 ROOM":340000,"3 ROOM":432000,"4 ROOM":576000,"5 ROOM":716000,"EXECUTIVE":858000,"MULTI-GENERATION":940000}
-};
+    // Application state
+    let activeRegion = "All Regions";
+    let selectedLandmarkId = P1_LANDMARKS[0].id;
+    let showMarkerLabels = true;
 
-const YEAR_FACTORS = [0.613, 0.669, 0.816, 0.884, 0.890, 0.943, 1.000];
-const MONTH_FACTORS = [0.952, 0.961, 0.968, 0.974, 0.980, 0.985, 0.989, 0.993, 0.997, 1.002, 1.006, 1.011];
+    // Store user-linked or dropped 3D render thumbnails in memory per landmark ID
+    const customRenderImages = {};
 
-let state = {
-  flatType: "4 ROOM",
-  mode: "year", // "year" | "month"
-  selectedTown: "ANG MO KIO",
-  hoveredTown: null,
-  externalData: null
-};
+    // DOM elements
+    const regionFilterBar = document.getElementById("regionFilterBar");
+    const markersLayer = document.getElementById("markersLayer");
+    const mapTooltip = document.getElementById("mapTooltip");
+    const landmarkQuickList = document.getElementById("landmarkQuickList");
+    const visibleCountBadge = document.getElementById("visibleCountBadge");
+    const toggleLabelsBtn = document.getElementById("toggleLabelsBtn");
+    const baseMapInput = document.getElementById("baseMapInput");
+    const uploadedBaseMapImg = document.getElementById("uploadedBaseMapImg");
+    const flatSingaporeSvg = document.getElementById("flatSingaporeSvg");
+    const statusToast = document.getElementById("statusToast");
+    const statusToastText = document.getElementById("statusToastText");
+    const dismissToastBtn = document.getElementById("dismissToastBtn");
 
-function getSeries(townId, flatType, mode) {
-  if (state.externalData && state.externalData.towns && state.externalData.towns[townId]) {
-    const tObj = state.externalData.towns[townId];
-    const bucket = mode === "year" ? tObj.y : tObj.m;
-    const labels = mode === "year" ? state.externalData.years : state.externalData.months;
-    if (bucket && bucket[flatType]) {
-      return labels.map((lbl, i) => {
-        const entry = bucket[flatType][i];
-        return {
-          period: lbl === "2026" ? "2026 YTD" : lbl,
-          price: entry ? entry[0] : null,
-          count: entry ? entry[1] : 0
-        };
+    // Detail panel elements
+    const detailRegionBadge = document.getElementById("detailRegionBadge");
+    const detailName = document.getElementById("detailName");
+    const detailTown = document.getElementById("detailTown");
+    const detailRenderImg = document.getElementById("detailRenderImg");
+    const renderDropzone = document.getElementById("renderDropzone");
+    const renderUrlInput = document.getElementById("renderUrlInput");
+    const applyRenderUrlBtn = document.getElementById("applyRenderUrlBtn");
+    const clearRenderBtn = document.getElementById("clearRenderBtn");
+    const detailFootfall = document.getElementById("detailFootfall");
+    const detailRole = document.getElementById("detailRole");
+    const detailNotes = document.getElementById("detailNotes");
+    const copySummaryBtn = document.getElementById("copySummaryBtn");
+
+    /**
+     * Show non-blocking status message banner (never uses alert/confirm).
+     */
+    function showStatusMessage(msg) {
+      statusToastText.textContent = msg;
+      statusToast.classList.remove("hidden");
+    }
+
+    dismissToastBtn.addEventListener("click", () => {
+      statusToast.classList.add("hidden");
+    });
+
+    /**
+     * Return landmarks matching the active region filter.
+     */
+    function getFilteredLandmarks() {
+      if (activeRegion === "All Regions") return P1_LANDMARKS;
+      return P1_LANDMARKS.filter((lm) => lm.region === activeRegion);
+    }
+
+    /**
+     * Render region filter pills at the top bar.
+     */
+    function renderRegionPills() {
+      regionFilterBar.innerHTML = "";
+      REGIONS.forEach((region) => {
+        const count =
+          region === "All Regions"
+            ? P1_LANDMARKS.length
+            : P1_LANDMARKS.filter((l) => l.region === region).length;
+        const isActive = region === activeRegion;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition border ${
+          isActive
+            ? "bg-slate-900 text-white border-slate-900 shadow-xs"
+            : "bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200"
+        }`;
+        btn.textContent = `${region} (${count})`;
+        btn.addEventListener("click", () => {
+          activeRegion = region;
+          const filtered = getFilteredLandmarks();
+          if (!filtered.some((l) => l.id === selectedLandmarkId) && filtered.length > 0) {
+            selectedLandmarkId = filtered[0].id;
+          }
+          renderAll();
+        });
+        regionFilterBar.appendChild(btn);
       });
     }
-  }
-  const base = BASE_PRICES_2026[townId]?.[flatType];
-  if (!base) {
-    const labels = mode === "year" ? YEARS : MONTHS_SAMPLE;
-    return labels.map(p => ({ period: p, price: null, count: 0 }));
-  }
-  const hash = townId.split("").reduce((a, c) => a + c.charCodeAt(0), 0);
-  if (mode === "year") {
-    return YEARS.map((yr, i) => {
-      const jitter = 1 + Math.sin(hash + i * 1.3) * 0.014;
-      const val = i === 6 ? base : Math.round(base * YEAR_FACTORS[i] * jitter);
-      const cnt = flatType === "1 ROOM" || flatType === "MULTI-GENERATION" ? (i % 2 === 0 ? 3 : 0) : 140 + ((hash * (i + 3)) % 220);
-      return { period: yr, price: cnt === 0 ? null : val, count: cnt };
+
+    /**
+     * Render flat 2D markers over the Singapore base map.
+     */
+    function renderMapMarkers() {
+      const filtered = getFilteredLandmarks();
+      markersLayer.innerHTML = "";
+      visibleCountBadge.textContent = `${filtered.length} P1 Landmark${filtered.length === 1 ? "" : "s"}`;
+
+      filtered.forEach((lm) => {
+        const isSelected = lm.id === selectedLandmarkId;
+        const colorClasses = REGION_COLORS[lm.region] || "bg-slate-800 border-white text-white";
+        const hasCustomRender = Boolean(customRenderImages[lm.id]);
+
+        const marker = document.createElement("button");
+        marker.type = "button";
+        marker.style.left = `${lm.xPercent}%`;
+        marker.style.top = `${lm.yPercent}%`;
+        marker.className = `p1-marker absolute flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-bold border-2 shadow-sm cursor-pointer ${colorClasses} ${
+          isSelected ? "active ring-2 ring-slate-900 ring-offset-1" : ""
+        }`;
+        marker.setAttribute("aria-label", `${lm.name} (${lm.town}, ${lm.region})`);
+
+        // Optional small thumbnail preview dot/mini-icon inside marker if user linked/dropped an image
+        const badgeDot = document.createElement("span");
+        badgeDot.className = `inline-flex items-center justify-center w-4 h-4 rounded-full text-[9px] font-extrabold ${
+          hasCustomRender ? "bg-amber-300 text-slate-950" : "bg-white/25 text-white"
+        }`;
+        badgeDot.textContent = "P1";
+        marker.appendChild(badgeDot);
+
+        if (showMarkerLabels) {
+          const labelSpan = document.createElement("span");
+          labelSpan.className = "max-w-[120px] truncate";
+          labelSpan.textContent = lm.name;
+          marker.appendChild(labelSpan);
+        }
+
+        // Hover tooltip events
+        marker.addEventListener("mouseenter", (e) => {
+          positionAndShowTooltip(lm, e.currentTarget);
+        });
+        marker.addEventListener("focus", (e) => {
+          positionAndShowTooltip(lm, e.currentTarget);
+        });
+        marker.addEventListener("mouseleave", hideTooltip);
+        marker.addEventListener("blur", hideTooltip);
+
+        // Click to select landmark & open details
+        marker.addEventListener("click", () => {
+          selectedLandmarkId = lm.id;
+          renderMarkersOnly();
+          renderQuickList();
+          renderDetailPanel();
+        });
+
+        markersLayer.appendChild(marker);
+      });
+    }
+
+    /**
+     * Lightweight marker refresh without rebuilding filter pills.
+     */
+    function renderMarkersOnly() {
+      renderMapMarkers();
+    }
+
+    /**
+     * Position and populate hover tooltip inside the map container.
+     */
+    function positionAndShowTooltip(lm, targetEl) {
+      const viewportRect = document.getElementById("mapViewport").getBoundingClientRect();
+      const targetRect = targetEl.getBoundingClientRect();
+
+      mapTooltip.innerHTML = `
+        <div class="flex items-center justify-between gap-2 mb-0.5">
+          <span class="font-bold text-white">${escapeHtml(lm.name)}</span>
+          <span class="px-1.5 py-0.2 rounded bg-rose-500 text-white text-[10px] font-bold">P1</span>
+        </div>
+        <div class="text-slate-300 text-[11px]">${escapeHtml(lm.town)} • ${escapeHtml(lm.region)}</div>
+        <div class="text-sky-300 text-[11px] mt-0.5 font-medium">Footfall: ${escapeHtml(lm.footfall)}</div>
+      `;
+      mapTooltip.classList.remove("hidden");
+
+      let left = targetRect.left - viewportRect.left + targetRect.width / 2 - 90;
+      let top = targetRect.top - viewportRect.top - 78;
+
+      // Clamp within viewport bounds
+      left = Math.max(8, Math.min(left, viewportRect.width - 210));
+      if (top < 8) {
+        top = targetRect.bottom - viewportRect.top + 8;
+      }
+
+      mapTooltip.style.left = `${left}px`;
+      mapTooltip.style.top = `${top}px`;
+    }
+
+    function hideTooltip() {
+      mapTooltip.classList.add("hidden");
+    }
+
+    /**
+     * Render quick selector pills below the map.
+     */
+    function renderQuickList() {
+      const filtered = getFilteredLandmarks();
+      landmarkQuickList.innerHTML = "";
+
+      filtered.forEach((lm) => {
+        const isSelected = lm.id === selectedLandmarkId;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `px-2.5 py-1 rounded-lg text-xs font-medium border transition ${
+          isSelected
+            ? "bg-slate-900 text-white border-slate-900"
+            : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
+        }`;
+        btn.textContent = `${lm.name} (${lm.town})`;
+        btn.addEventListener("click", () => {
+          selectedLandmarkId = lm.id;
+          renderMarkersOnly();
+          renderQuickList();
+          renderDetailPanel();
+        });
+        landmarkQuickList.appendChild(btn);
+      });
+    }
+
+    /**
+     * Render right-hand data panel for the active P1 landmark.
+     */
+    function renderDetailPanel() {
+      const lm = P1_LANDMARKS.find((l) => l.id === selectedLandmarkId) || P1_LANDMARKS[0];
+      selectedLandmarkId = lm.id;
+
+      detailRegionBadge.className = `inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
+        REGION_BADGE_STYLES[lm.region] || "bg-slate-100 text-slate-800"
+      }`;
+      detailRegionBadge.textContent = lm.region;
+
+      detailName.textContent = lm.name;
+      detailTown.innerHTML = `Town / Estate: <span class="font-medium text-slate-700">${escapeHtml(lm.town)}</span>`;
+      detailFootfall.textContent = lm.footfall;
+      detailRole.textContent = lm.role;
+      detailNotes.textContent = lm.notes;
+
+      const customUrl = customRenderImages[lm.id] || "";
+      renderUrlInput.value = customUrl.startsWith("data:") ? "" : customUrl;
+
+      if (customUrl) {
+        detailRenderImg.src = customUrl;
+      } else {
+        const encodedText = encodeURIComponent(`P1: ${lm.name} (Drop 3D Render / Link URL)`);
+        detailRenderImg.src = `https://placehold.co/600x340/e2e8f0/334155?text=${encodedText}`;
+      }
+    }
+
+    /**
+     * Escape HTML helper to avoid injection.
+     */
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // Toggle marker text labels
+    toggleLabelsBtn.addEventListener("click", () => {
+      showMarkerLabels = !showMarkerLabels;
+      toggleLabelsBtn.textContent = `Labels: ${showMarkerLabels ? "ON" : "OFF"}`;
+      renderMarkersOnly();
     });
-  } else {
-    return MONTHS_SAMPLE.map((mo, i) => {
-      const jitter = 1 + Math.cos(hash + i * 0.9) * 0.012;
-      const val = Math.round(base * MONTH_FACTORS[i] * jitter);
-      const cnt = flatType === "1 ROOM" || flatType === "MULTI-GENERATION" ? (i % 3 === 0 ? 1 : 0) : 18 + ((hash + i * 7) % 35);
-      return { period: mo, price: cnt === 0 ? null : val, count: cnt };
+
+    // Load user's local Screenshot 2026-12-05 152451.jpg as base map
+    baseMapInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          uploadedBaseMapImg.src = ev.target.result;
+          uploadedBaseMapImg.classList.remove("hidden");
+          flatSingaporeSvg.classList.add("hidden");
+          showStatusMessage(`Loaded flat 2D base map image: "${file.name}" (no 3D extruded buildings added).`);
+        };
+        reader.readAsDataURL(file);
+      } catch (err) {
+        showStatusMessage("Could not load the selected base map image.");
+      }
     });
-  }
-}
 
-// Try loading optional data.json if present in the same directory
-fetch("data.json")
-  .then(r => r.ok ? r.json() : null)
-  .then(json => {
-    if (json && json.towns) {
-      state.externalData = json;
-      updateLandmarkHeights();
-      renderSidebar(state.selectedTown);
-    }
-  })
-  .catch(() => { /* Uses embedded dataset seamlessly */ });
-
-// 3. Three.js 2D Map Plane + 3D Landmarks Scene
-const container = document.getElementById("canvas-container");
-const scene = new THREE.Scene();
-
-const camera = new THREE.PerspectiveCamera(42, container.clientWidth / container.clientHeight, 0.1, 100);
-camera.position.set(0, 14.5, 13.5);
-
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-renderer.setSize(container.clientWidth, container.clientHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-container.appendChild(renderer.domElement);
-
-const controls = new THREE.OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.dampingFactor = 0.07;
-controls.maxPolarAngle = Math.PI / 2.15;
-controls.minDistance = 7;
-controls.maxDistance = 28;
-controls.target.set(0, 0.3, 0.2);
-
-// Lighting
-scene.add(new THREE.AmbientLight(0xdbeafe, 0.85));
-const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
-dirLight.position.set(10, 18, 12);
-dirLight.castShadow = true;
-dirLight.shadow.mapSize.width = 2048;
-dirLight.shadow.mapSize.height = 2048;
-scene.add(dirLight);
-
-// 2D Singapore Geographical Map Canvas Texture (flat 2D map on Y = 0)
-function createSingapore2DMapTexture() {
-  const cvs = document.createElement("canvas");
-  cvs.width = 2048;
-  cvs.height = 1280;
-  const ctx = cvs.getContext("2d");
-
-  // Sea background with subtle nautical grid
-  ctx.fillStyle = "#0c192c";
-  ctx.fillRect(0, 0, cvs.width, cvs.height);
-  ctx.strokeStyle = "rgba(56, 189, 248, 0.09)";
-  ctx.lineWidth = 2;
-  for (let x = 0; x < cvs.width; x += 64) {
-    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, cvs.height); ctx.stroke();
-  }
-  for (let y = 0; y < cvs.height; y += 64) {
-    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(cvs.width, y); ctx.stroke();
-  }
-
-  // Helper: map 3D world (x in [-12,12], z in [-7.5,7.5]) to 2D canvas pixels
-  const toPx = (wx, wz) => [
-    ((wx + 12) / 24) * cvs.width,
-    ((wz + 7.5) / 15) * cvs.height
-  ];
-
-  // Main Singapore Island 2D Polygon
-  const sgOutline = [
-    [-9.8, 0.6], [-9.3, -1.6], [-8.2, -3.2], [-6.2, -3.6], [-4.3, -4.4],
-    [-2.5, -5.0], [-0.8, -5.3], [0.6, -4.4], [2.1, -3.7], [3.6, -3.6],
-    [4.6, -2.5], [6.5, -2.1], [7.9, -1.1], [7.6, 0.3], [6.2, 1.3],
-    [4.4, 2.2], [2.6, 2.6], [1.4, 3.2], [0.5, 3.4], [-0.5, 3.7],
-    [-1.8, 3.5], [-3.2, 2.7], [-4.8, 2.0], [-6.6, 2.2], [-8.4, 2.1], [-9.6, 1.4]
-  ];
-
-  ctx.save();
-  ctx.beginPath();
-  sgOutline.forEach(([wx, wz], idx) => {
-    const [px, py] = toPx(wx, wz);
-    if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-  });
-  ctx.closePath();
-  ctx.fillStyle = "#16263e";
-  ctx.fill();
-  ctx.lineWidth = 8;
-  ctx.strokeStyle = "#38bdf8";
-  ctx.stroke();
-
-  // Clip inside Singapore island to draw 2D regional zones & expressway lines
-  ctx.clip();
-
-  const regionZones = [
-    { name: "WEST", color: "rgba(168, 85, 247, 0.22)", cx: -6.2, cz: -0.2, rx: 4.2, rz: 4.2 },
-    { name: "NORTH", color: "rgba(59, 130, 246, 0.22)", cx: -1.2, cz: -4.2, rx: 3.4, rz: 2.3 },
-    { name: "NORTH-EAST", color: "rgba(245, 158, 11, 0.22)", cx: 2.1, cz: -1.7, rx: 2.5, rz: 2.3 },
-    { name: "EAST", color: "rgba(16, 185, 129, 0.22)", cx: 5.7, cz: -0.2, rx: 2.6, rz: 2.8 },
-    { name: "CENTRAL", color: "rgba(236, 72, 153, 0.22)", cx: 1.0, cz: 1.3, rx: 2.1, rz: 2.1 },
-    { name: "SOUTH", color: "rgba(239, 68, 68, 0.22)", cx: -0.5, cz: 2.9, rx: 4.2, rz: 1.4 }
-  ];
-  regionZones.forEach(z => {
-    const [px, py] = toPx(z.cx, z.cz);
-    const radX = (z.rx / 24) * cvs.width;
-    const radY = (z.rz / 15) * cvs.height;
-    const grad = ctx.createRadialGradient(px, py, 20, px, py, Math.max(radX, radY));
-    grad.addColorStop(0, z.color);
-    grad.addColorStop(1, "rgba(15, 23, 42, 0)");
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, cvs.width, cvs.height);
-  });
-
-  // 2D Expressway-style schematic routes (PIE, CTE, SLE, ECP)
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
-  ctx.lineWidth = 4;
-  const roads = [
-    [[-8.5, 0.8], [-5.5, 0.6], [-2.5, 1.2], [0.6, 1.3], [3.5, 0.5], [6.8, -0.8]],
-    [[-2.5, -4.5], [-0.4, -3.2], [0.4, -1.0], [0.6, 1.3], [0.7, 2.9]],
-    [[-1.2, 3.2], [1.4, 2.8], [3.8, 2.1], [6.5, 0.5]]
-  ];
-  roads.forEach(r => {
-    ctx.beginPath();
-    r.forEach(([wx, wz], idx) => {
-      const [px, py] = toPx(wx, wz);
-      if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    // Apply external 3D render image URL to active landmark thumbnail slot
+    applyRenderUrlBtn.addEventListener("click", () => {
+      const url = renderUrlInput.value.trim();
+      if (!url) {
+        showStatusMessage("Enter a valid image URL first to link a 3D render thumbnail.");
+        return;
+      }
+      customRenderImages[selectedLandmarkId] = url;
+      renderDetailPanel();
+      renderMarkersOnly();
+      showStatusMessage("Linked 3D render thumbnail URL for the selected P1 landmark.");
     });
-    ctx.stroke();
-  });
-  ctx.restore();
 
-  // Sentosa Island (2D)
-  const sentosa = [[-1.5, 4.1], [-0.3, 4.3], [0.1, 4.7], [-1.2, 4.6]];
-  ctx.beginPath();
-  sentosa.forEach(([wx, wz], i) => {
-    const [px, py] = toPx(wx, wz);
-    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
-  });
-  ctx.closePath();
-  ctx.fillStyle = "#16263e";
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = "#38bdf8";
-  ctx.stroke();
-
-  // 2D Town Labels directly on the flat map
-  ctx.font = "600 18px sans-serif";
-  ctx.textAlign = "center";
-  TOWNS_META.forEach(t => {
-    const [px, py] = toPx(t.x, t.z + 0.42);
-    ctx.fillStyle = "rgba(226, 232, 240, 0.82)";
-    ctx.fillText(t.id, px, py);
-  });
-
-  // Compass / Title watermark on 2D map
-  ctx.font = "700 26px sans-serif";
-  ctx.fillStyle = "rgba(56, 189, 248, 0.55)";
-  ctx.textAlign = "left";
-  ctx.fillText("SINGAPORE STRAIT (2D GEOGRAPHICAL BASE MAP)", 60, cvs.height - 45);
-
-  const tex = new THREE.CanvasTexture(cvs);
-  tex.anisotropy = 8;
-  return tex;
-}
-
-// Flat 2D Map Plane
-const mapGeo = new THREE.PlaneGeometry(24, 15);
-const mapMat = new THREE.MeshStandardMaterial({
-  map: createSingapore2DMapTexture(),
-  roughness: 0.85,
-  metalness: 0.05
-});
-const mapPlane = new THREE.Mesh(mapGeo, mapMat);
-mapPlane.rotation.x = -Math.PI / 2;
-mapPlane.receiveShadow = true;
-scene.add(mapPlane);
-
-// 4. Build Custom 3D Real Landmarks (1 per region) + 3D P1 Markers for all 25 towns
-function buildFeatured3DLandmark(type, colorHex) {
-  const group = new THREE.Group();
-  const accentMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.35, metalness: 0.2 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, roughness: 0.15, metalness: 0.65 });
-  const concreteMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 });
-  const greenMat = new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.7 });
-
-  if (type === "amk_hub") {
-    // AMK Hub: Multi-storey retail block + red/amber entrance portal + glass atrium
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.68, 0.65), concreteMat);
-    body.position.y = 0.34;
-    const glassAtrium = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.68), glassMat);
-    glassAtrium.position.set(-0.18, 0.36, 0);
-    const signBand = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.12, 0.68), accentMat);
-    signBand.position.y = 0.62;
-    group.add(body, glassAtrium, signBand);
-  } else if (type === "heartbeat_bedok") {
-    // Heartbeat@Bedok: Twin U-shaped wings bridged by sky-terraces & greenery
-    const leftWing = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.72, 0.68), concreteMat);
-    leftWing.position.set(-0.28, 0.36, 0);
-    const rightWing = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.72, 0.68), glassMat);
-    rightWing.position.set(0.28, 0.36, 0);
-    const skyBridge = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.14, 0.45), accentMat);
-    skyBridge.position.set(0, 0.65, 0);
-    const garden = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.08, 0.55), greenMat);
-    garden.position.set(0, 0.42, 0);
-    group.add(leftWing, rightWing, skyBridge, garden);
-  } else if (type === "kampung_admiralty") {
-    // Kampung Admiralty: Stepped biophilic terraces with lush green roof gardens & twin senior towers
-    for (let i = 0; i < 3; i++) {
-      const slab = new THREE.Mesh(new THREE.BoxGeometry(0.92 - i * 0.12, 0.14, 0.72 - i * 0.08), concreteMat);
-      slab.position.y = 0.12 + i * 0.18;
-      const foliage = new THREE.Mesh(new THREE.BoxGeometry(0.95 - i * 0.12, 0.06, 0.75 - i * 0.08), greenMat);
-      foliage.position.y = 0.20 + i * 0.18;
-      group.add(slab, foliage);
-    }
-    const tower1 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.45, 0.32), accentMat);
-    tower1.position.set(-0.22, 0.72, -0.05);
-    const tower2 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.45, 0.32), accentMat);
-    tower2.position.set(0.22, 0.72, -0.05);
-    group.add(tower1, tower2);
-  } else if (type === "jurong_lake") {
-    // Jurong Lake Gardens: Water pool base + curved boardwalk + iconic Pagoda / Pavilion spire
-    const lake = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.05, 24), glassMat);
-    lake.position.y = 0.025;
-    const island = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.1, 16), greenMat);
-    island.position.y = 0.08;
-    const pagoda1 = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.32, 8), accentMat);
-    pagoda1.position.y = 0.28;
-    const pagoda2 = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.34, 8), concreteMat);
-    pagoda2.position.y = 0.52;
-    group.add(lake, island, pagoda1, pagoda2);
-  } else if (type === "mbs") {
-    // Marina Bay Sands: 3 sloped hotel towers topped by the cantilevered SkyPark boat deck
-    [-0.3, 0, 0.3].forEach(offsetX => {
-      const tower = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.92, 0.34), glassMat);
-      tower.position.set(offsetX, 0.46, 0);
-      group.add(tower);
+    // Reset thumbnail slot for active landmark
+    clearRenderBtn.addEventListener("click", () => {
+      delete customRenderImages[selectedLandmarkId];
+      renderUrlInput.value = "";
+      renderDetailPanel();
+      renderMarkersOnly();
+      showStatusMessage("Reset 3D render thumbnail slot to clean placeholder.");
     });
-    const skypark = new THREE.Mesh(new THREE.BoxGeometry(1.08, 0.1, 0.38), accentMat);
-    skypark.position.set(0.06, 0.96, 0);
-    group.add(skypark);
-  } else if (type === "henderson_waves") {
-    // Henderson Waves: Twin hill piers + undulating golden-red wave ribs
-    const pier1 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.48, 0.24), concreteMat);
-    pier1.position.set(-0.38, 0.24, 0);
-    const pier2 = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.48, 0.24), concreteMat);
-    pier2.position.set(0.38, 0.24, 0);
-    group.add(pier1, pier2);
-    for (let i = -3; i <= 3; i++) {
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.035, 8, 16, Math.PI), accentMat);
-      arch.position.set(i * 0.12, 0.48 + Math.sin(i * 0.8) * 0.06, 0);
-      group.add(arch);
+
+    // Drag & drop image file onto thumbnail dropzone
+    ["dragenter", "dragover"].forEach((evtName) => {
+      renderDropzone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        renderDropzone.classList.add("dropzone-dragover");
+      });
+    });
+
+    ["dragleave", "drop"].forEach((evtName) => {
+      renderDropzone.addEventListener(evtName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        renderDropzone.classList.remove("dropzone-dragover");
+      });
+    });
+
+    renderDropzone.addEventListener("drop", (e) => {
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (!files || !files.length) return;
+      const file = files[0];
+      if (!file.type.startsWith("image/")) {
+        showStatusMessage("Please drop an image file (PNG, JPG, WEBP) for the 3D render slot.");
+        return;
+      }
+      try {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          customRenderImages[selectedLandmarkId] = ev.target.result;
+          renderDetailPanel();
+          renderMarkersOnly();
+          showStatusMessage(`Added "${file.name}" to the 3D render thumbnail slot.`);
+        };
+        reader.readAsDataURL(file);
+      } catch (err) {
+        showStatusMessage("Failed to read dropped image file.");
+      }
+    });
+
+    // Copy active P1 landmark summary to clipboard
+    copySummaryBtn.addEventListener("click", () => {
+      const lm = P1_LANDMARKS.find((l) => l.id === selectedLandmarkId) || P1_LANDMARKS[0];
+      const text = `${lm.name} (${lm.priority}) — ${lm.town}, ${lm.region} | Footfall: ${lm.footfall} | Role: ${lm.role}`;
+      try {
+        const tempArea = document.createElement("textarea");
+        tempArea.value = text;
+        document.body.appendChild(tempArea);
+        tempArea.select();
+        document.execCommand("copy");
+        document.body.removeChild(tempArea);
+        showStatusMessage(`Copied: ${text}`);
+      } catch (err) {
+        showStatusMessage("Unable to copy summary in this environment.");
+      }
+    });
+
+    function renderAll() {
+      renderRegionPills();
+      renderMapMarkers();
+      renderQuickList();
+      renderDetailPanel();
     }
-  }
-  group.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-  return group;
-}
 
-const landmarkMeshes = [];
-const hitTargets = [];
-
-TOWNS_META.forEach(town => {
-  const colorHex = REGION_COLORS[town.region];
-  const holder = new THREE.Group();
-  holder.position.set(town.x, 0, town.z);
-
-  // Base ring on the 2D map
-  const ringGeo = new THREE.RingGeometry(0.24, 0.34, 24);
-  const ringMat = new THREE.MeshBasicMaterial({ color: colorHex, side: THREE.DoubleSide });
-  const ring = new THREE.Mesh(ringGeo, ringMat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.015;
-  holder.add(ring);
-
-  // Price-scaled 3D pedestal column
-  const colGeo = new THREE.CylinderGeometry(0.16, 0.21, 1, 16);
-  const colMat = new THREE.MeshStandardMaterial({
-    color: colorHex,
-    roughness: 0.35,
-    metalness: 0.25,
-    transparent: true,
-    opacity: 0.88
-  });
-  const col = new THREE.Mesh(colGeo, colMat);
-  col.position.y = 0.5;
-  col.castShadow = true;
-  holder.add(col);
-
-  // Top 3D Landmark (either custom real architectural model for the 6 regional showcases, or 3D landmark beacon)
-  let topModel;
-  if (town.featured) {
-    topModel = buildFeatured3DLandmark(town.featured, colorHex);
-  } else {
-    topModel = new THREE.Group();
-    const crystal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.2, 0),
-      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: colorHex, emissiveIntensity: 0.35, roughness: 0.2 })
-    );
-    crystal.position.y = 0.22;
-    crystal.castShadow = true;
-    topModel.add(crystal);
-  }
-  holder.add(topModel);
-
-  // Invisible wider hover cylinder so hovering "near" the landmark feels effortless
-  const hitMesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.55, 0.55, 2.6, 12),
-    new THREE.MeshBasicMaterial({ visible: false })
-  );
-  hitMesh.position.y = 1.1;
-  hitMesh.userData = { townId: town.id };
-  holder.add(hitMesh);
-  hitTargets.push(hitMesh);
-
-  scene.add(holder);
-  landmarkMeshes.push({ town, holder, col, topModel, ring });
-});
-
-function updateLandmarkHeights() {
-  const allPrices = TOWNS_META.map(t => {
-    const s = getSeries(t.id, state.flatType, state.mode).filter(d => d.price !== null);
-    return s.length ? s[s.length - 1].price : 0;
-  }).filter(v => v > 0);
-  const minP = Math.min(...allPrices, 300000);
-  const maxP = Math.max(...allPrices, 1000000);
-
-  landmarkMeshes.forEach(item => {
-    const s = getSeries(item.town.id, state.flatType, state.mode).filter(d => d.price !== null);
-    const latest = s.length ? s[s.length - 1].price : null;
-    const norm = latest ? 0.35 + ((latest - minP) / Math.max(1, maxP - minP)) * 1.45 : 0.22;
-    item.col.scale.y = norm;
-    item.col.position.y = norm / 2;
-    item.topModel.position.y = norm;
-  });
-}
-
-// 5. Raycaster Hover Tooltip & Click Selection
-const raycaster = new THREE.Raycaster();
-const mouse = new THREE.Vector2(-99, -99);
-const tooltip = document.getElementById("tooltip");
-
-renderer.domElement.addEventListener("mousemove", e => {
-  const rect = renderer.domElement.getBoundingClientRect();
-  mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-  mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-
-  raycaster.setFromCamera(mouse, camera);
-  const hits = raycaster.intersectObjects(hitTargets);
-  if (hits.length > 0) {
-    const townId = hits[0].object.userData.townId;
-    state.hoveredTown = townId;
-    renderer.domElement.style.cursor = "pointer";
-    const meta = TOWNS_META.find(t => t.id === townId);
-    const series = getSeries(townId, state.flatType, state.mode).filter(d => d.price !== null);
-    const latest = series[series.length - 1];
-    const prev = series.length > 1 ? series[series.length - 2] : null;
-    const pct = latest && prev ? (((latest.price - prev.price) / prev.price) * 100).toFixed(1) : null;
-
-    document.getElementById("tt-region").textContent = `${meta.region} Region`;
-    document.getElementById("tt-region").style.color = REGION_COLORS[meta.region];
-    document.getElementById("tt-town").textContent = meta.id;
-    document.getElementById("tt-lm").textContent = `🏛️ ${meta.p1}`;
-    document.getElementById("tt-price").textContent = latest ? `$${latest.price.toLocaleString()}` : "No sales recorded";
-    document.getElementById("tt-sub").textContent = latest
-      ? `${state.flatType} • ${latest.period}${pct !== null ? ` (${pct >= 0 ? "+" : ""}${pct}%)` : ""}`
-      : `${state.flatType} • N/A`;
-
-    tooltip.style.left = `${Math.min(window.innerWidth - 250, e.clientX)}px`;
-    tooltip.style.top = `${Math.min(window.innerHeight - 130, e.clientY)}px`;
-    tooltip.style.opacity = 1;
-  } else {
-    state.hoveredTown = null;
-    renderer.domElement.style.cursor = "grab";
-    tooltip.style.opacity = 0;
-  }
-});
-
-renderer.domElement.addEventListener("click", () => {
-  if (state.hoveredTown) {
-    state.selectedTown = state.hoveredTown;
-    renderSidebar(state.selectedTown);
-  }
-});
-
-// 6. D3.js Line Chart & Period Table in Sidebar
-function renderSidebar(townId) {
-  const meta = TOWNS_META.find(t => t.id === townId);
-  const series = getSeries(townId, state.flatType, state.mode);
-  const valid = series.filter(d => d.price !== null);
-  const latest = valid[valid.length - 1];
-  const prev = valid.length > 1 ? valid[valid.length - 2] : null;
-
-  const badge = document.getElementById("detail-region");
-  badge.textContent = `${meta.region} Region`;
-  badge.style.background = REGION_COLORS[meta.region] + "33";
-  badge.style.color = REGION_COLORS[meta.region];
-
-  document.getElementById("detail-town").textContent = meta.id;
-  document.getElementById("detail-p1").textContent = `★ P1 Landmark: ${meta.p1}${meta.featured ? " (Featured 3D Model)" : ""}`;
-  document.getElementById("stat-latest-label").textContent = latest ? `Latest Avg (${latest.period})` : "Latest Avg Price";
-  document.getElementById("stat-latest").textContent = latest ? `$${latest.price.toLocaleString()}` : "N/A";
-
-  const chgEl = document.getElementById("stat-change");
-  if (latest && prev) {
-    const diff = ((latest.price - prev.price) / prev.price) * 100;
-    chgEl.textContent = `${diff >= 0 ? "+" : ""}${diff.toFixed(1)}%`;
-    chgEl.className = `stat-val ${diff >= 0 ? "pos" : "neg"}`;
-  } else {
-    chgEl.textContent = "—";
-    chgEl.className = "stat-val";
-  }
-
-  const lmContainer = document.getElementById("detail-landmarks");
-  lmContainer.innerHTML = `<span class="lm-chip p1">P1: ${meta.p1}</span>` +
-    meta.p2.map(l => `<span class="lm-chip">P2: ${l}</span>`).join("");
-
-  document.getElementById("chart-title").textContent = `${meta.id} — ${state.flatType} (${state.mode === "year" ? "By Year" : "By Month"})`;
-
-  // Render D3 Line Chart
-  const svg = d3.select("#chart");
-  svg.selectAll("*").remove();
-  const width = svg.node().clientWidth || 360;
-  const height = 190;
-  const margin = { top: 14, right: 16, bottom: 28, left: 52 };
-  const iw = width - margin.left - margin.right;
-  const ih = height - margin.top - margin.bottom;
-
-  const g = svg.append("g").attr("transform", `translate(${margin.left},${margin.top})`);
-  const x = d3.scalePoint().domain(series.map(d => d.period)).range([0, iw]).padding(0.2);
-  const yMin = valid.length ? d3.min(valid, d => d.price) * 0.94 : 0;
-  const yMax = valid.length ? d3.max(valid, d => d.price) * 1.04 : 1000000;
-  const y = d3.scaleLinear().domain([yMin, yMax]).range([ih, 0]);
-
-  g.append("g")
-    .attr("transform", `translate(0,${ih})`)
-    .call(d3.axisBottom(x).tickValues(series.map(d => d.period).filter((_, i) => state.mode === "year" || i % 2 === 0)))
-    .selectAll("text").attr("fill", "#94a3b8").style("font-size", "10px");
-
-  g.append("g")
-    .call(d3.axisLeft(y).ticks(4).tickFormat(d => `$${Math.round(d / 1000)}k`))
-    .selectAll("text").attr("fill", "#94a3b8").style("font-size", "10px");
-
-  const line = d3.line()
-    .defined(d => d.price !== null)
-    .x(d => x(d.period))
-    .y(d => y(d.price))
-    .curve(d3.curveMonotoneX);
-
-  g.append("path")
-    .datum(series)
-    .attr("fill", "none")
-    .attr("stroke", REGION_COLORS[meta.region])
-    .attr("stroke-width", 2.5)
-    .attr("d", line);
-
-  g.selectAll("circle")
-    .data(valid)
-    .enter()
-    .append("circle")
-    .attr("cx", d => x(d.period))
-    .attr("cy", d => y(d.price))
-    .attr("r", 3.5)
-    .attr("fill", "#fff")
-    .attr("stroke", REGION_COLORS[meta.region])
-    .attr("stroke-width", 2);
-
-  // Render D3 Table
-  const tbody = d3.select("#data-table tbody");
-  tbody.selectAll("*").remove();
-  const reversed = [...series].reverse();
-  reversed.forEach((row, idx) => {
-    const older = reversed[idx + 1];
-    let chgHtml = "—";
-    if (row.price && older && older.price) {
-      const pct = ((row.price - older.price) / older.price) * 100;
-      chgHtml = `<span class="${pct >= 0 ? "pos" : "neg"}">${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%</span>`;
-    }
-    const tr = tbody.append("tr");
-    tr.append("td").text(row.period);
-    tr.append("td").attr("class", "num").text(row.price ? `$${row.price.toLocaleString()}` : "No sales");
-    tr.append("td").attr("class", "num").html(chgHtml);
-    tr.append("td").attr("class", "num").text(row.count || 0);
-  });
-}
-
-// Controls
-document.getElementById("flat-select").addEventListener("change", e => {
-  state.flatType = e.target.value;
-  updateLandmarkHeights();
-  renderSidebar(state.selectedTown);
-});
-document.getElementById("btn-year").addEventListener("click", () => {
-  state.mode = "year";
-  document.getElementById("btn-year").classList.add("active");
-  document.getElementById("btn-month").classList.remove("active");
-  updateLandmarkHeights();
-  renderSidebar(state.selectedTown);
-});
-document.getElementById("btn-month").addEventListener("click", () => {
-  state.mode = "month";
-  document.getElementById("btn-month").classList.add("active");
-  document.getElementById("btn-year").classList.remove("active");
-  updateLandmarkHeights();
-  renderSidebar(state.selectedTown);
-});
-document.getElementById("btn-reset").addEventListener("click", () => {
-  camera.position.set(0, 14.5, 13.5);
-  controls.target.set(0, 0.3, 0.2);
-});
-
-window.addEventListener("resize", () => {
-  camera.aspect = container.clientWidth / container.clientHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(container.clientWidth, container.clientHeight);
-  renderSidebar(state.selectedTown);
-});
-
-// Animation Loop
-let clock = new THREE.Clock();
-function animate() {
-  requestAnimationFrame(animate);
-  const t = clock.getElapsedTime();
-  landmarkMeshes.forEach((item, i) => {
-    const isActive = item.town.id === state.selectedTown || item.town.id === state.hoveredTown;
-    const targetScale = isActive ? 1.25 : 1.0;
-    item.topModel.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.12);
-    if (!item.town.featured) {
-      item.topModel.rotation.y = t * 1.2 + i;
-    } else if (isActive) {
-      item.topModel.rotation.y = Math.sin(t * 2) * 0.25;
-    }
-  });
-  controls.update();
-  renderer.render(scene, camera);
-}
-
-updateLandmarkHeights();
-renderSidebar(state.selectedTown);
-animate();
-</script>
+    // Initial render
+    renderAll();
+  </script>
 </body>
 </html>
